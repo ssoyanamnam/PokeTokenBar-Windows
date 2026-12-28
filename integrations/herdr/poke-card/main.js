@@ -9,7 +9,7 @@ const SOURCE = () => `${home()}/AppData/Local/PokeTokenBar/status.json`;
 // Outside mods/: a file saved under mods/ reloads the mod (an endless loop).
 const ART_DIR = "data/poke-card";
 const POLL_MS = 20000;
-const STRIP = 132; // height of the meadow, px
+const STRIP = 200; // height of the meadow, px
 
 const RARITY = { legendary: "#f4c552", rare: "#74b9f2", uncommon: "#84d48b", common: "#c4bfae" };
 const T = {
@@ -97,8 +97,9 @@ export default class PokeCard extends View {
   }
 
   line(t, a, b) {
+    const side = (parts) => h_flex().gap(7).children(parts.map((x) => div().child(x)));
     return h_flex().justify_between().gap(8).text_size(12).text_color(t.muted)
-      .child(div().child(a)).child(div().child(b));
+      .child(side(a)).child(side(b));
   }
 
   render() {
@@ -110,12 +111,12 @@ export default class PokeCard extends View {
     const scene = div().relative().w_full().h(STRIP).flex_none().overflow_hidden().bg(GRASS[this.look] ?? GRASS.day)
       .when(Boolean(s), (el) => el.child(this.pic(s).absolute().left(0).bottom(0)))
       .when(Boolean(sp), (el) => el.child(this.pic(sp).absolute().left(s.padX - sp.w / 2).bottom(s.padY - (sp.air ?? 0))));
-    const head = v_flex().px(16).pt(12).gap(5)
+    const head = v_flex().px(16).pt(14).gap(7)
       .child(h_flex().justify_between().items_center().gap(8)
         .child(div().min_w(0).truncate().text_size(17).font_bold().text_color(t.foreground).child(`${d.shiny ? "★ " : ""}${d.name}`))
         .when(Boolean(d.rarity), (el) => el.child(div().flex_none().text_size(12).font_semibold().text_color(RARITY[d.rarity] ?? t.muted).child(L[d.rarity] ?? d.rarity))))
       .child(h_flex().justify_between().items_end().gap(8)
-        .child(v_flex().pb(2).gap(2).text_size(12).text_color(t.muted).child(div().child(d.stage)).child(div().child(d.next)))
+        .child(v_flex().pb(4).gap(4).text_size(12).text_color(t.muted).child(div().child(d.stage)).child(div().child(d.next)))
         // What the bar is filling towards: the next form's silhouette stands on its right end.
         .when(Boolean(art?.next), (el) => el.child(h_flex().items_end().gap(4).pb(4)
           .child(this.pic(art.next))
@@ -123,18 +124,18 @@ export default class PokeCard extends View {
       .child(this.bar(d.progress * 100, "#3f9be0", t.raised));
     const c = d.providers.find((p) => p.parts);
     const u = d.usage;
-    const body = v_flex().px(16).pt(18).pb(12).gap(14)
+    const body = v_flex().px(16).pt(16).pb(14).gap(16)
       .child(v_flex()
         .child(div().text_size(12).text_color(t.muted).child(L.today))
         .child(h_flex().items_end().justify_between()
           .child(div().text_size(30).font_bold().text_color(t.foreground).child(u.today))
           .child(div().pb(4).text_size(14).font_semibold().text_color(t.foreground).child(u.cost))))
       .when(Boolean(c), (el) => el.child(h_flex().gap(6).child(this.limit(t, L, L.h5, c.h5)).child(this.limit(t, L, L.d7, c.d7))))
-      .child(v_flex().gap(4)
-        .child(this.line(t, `${L.week} ${u.week} ${u.weekCost}`, `${L.month} ${u.month} ${u.monthCost}`))
+      .child(v_flex().gap(7)
+        .child(this.line(t, [L.week, u.week, u.weekCost], [L.month, u.month, u.monthCost]))
         .children(d.providers.flatMap((p) => [
-          this.line(t, p.name, `${p.tokens} ${p.cost}`),
-          ...(p.parts ? [this.line(t, `${L.in} ${p.parts[0]}, ${L.out} ${p.parts[1]}`, `cache w ${p.parts[2]}, r ${p.parts[3]}`)] : []),
+          this.line(t, [p.name], [p.tokens, p.cost]),
+          ...(p.parts ? [this.line(t, [`${L.in} ${p.parts[0]}`, `${L.out} ${p.parts[1]}`], [`cache w ${p.parts[2]}`, `r ${p.parts[3]}`])] : []),
         ]))
         .child(div().w_full().text_right().text_size(11).text_color(t.dim).child(L.as(hhmm(d.updated)))));
     return root.child(scene).child(head).child(body);

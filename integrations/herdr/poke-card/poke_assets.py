@@ -78,7 +78,9 @@ try:
     if sprite:
         data = read(sprite); im = Image.open(io.BytesIO(data)); egg = sprite == "egg.png"
         k = n
-        while k > 1 and not egg and im.height * k / f > 108:
+        # Room above the feet in the 200 px meadow (STRIP in main.js); empty rows on top do not count.
+        tall = im.height - min((b[1] for b in (x.convert("RGBA").getchannel("A").getbbox() for x in ImageSequence.Iterator(im)) if b), default=0)
+        while k > 1 and not egg and tall * k / f > 204 - 15 * n / f:  # up to 4 px of the tip may be cut
             k -= 1
         name = f"sprite-{k}-{os.path.basename(sprite)}"; keep.add(name)
         if not os.path.exists(os.path.join(out_dir, name)):
