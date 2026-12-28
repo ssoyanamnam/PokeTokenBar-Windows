@@ -14,6 +14,8 @@ import WinSDK
 enum WindowsTray {
     private static let callbackMessage = UINT(WM_APP) + 1
     private static let updateMessage = UINT(WM_APP) + 2
+    private static let noticeMessage = UINT(WM_APP) + 5   // show the "new version" notice
+    private static let webMessage = UINT(WM_APP) + 4   // push the current state to the web popup (any thread → UI)
     private static let showMessage = UINT(WM_APP) + 3   // a second instance asks the running one to show
     private static let sinkClassName = "PokeTokenBarTraySink"
     nonisolated(unsafe) private static var instanceMutex: HANDLE?   // single-instance guard (held for life)
@@ -60,6 +62,9 @@ enum WindowsTray {
     // shows the last-good value as stale instead of blanking the Home limit rows to "—" (macOS parity).
     nonisolated(unsafe) private static var lastClaude5h: Int?
     nonisolated(unsafe) private static var lastClaude7d: Int?
+    nonisolated(unsafe) private static var lastResets: (h5: Date?, d7: Date?) = (nil, nil)
+    nonisolated(unsafe) private static var limitBackoff: TimeInterval = 0
+    nonisolated(unsafe) private static var savedLimitsLoaded = false
     nonisolated(unsafe) private static var lastLimitFetch: Date?   // throttle oauth/usage to ≥25s apart
     nonisolated(unsafe) private static var availableUpdate: WindowsUpdate.Available?   // newer release, if any
     nonisolated(unsafe) private static var lastUpdateCheck: Date?   // throttle the release check to ≥30 min
@@ -81,6 +86,8 @@ enum WindowsTray {
     private static let dexCellH: Int32 = 78
     private static let dexCols: Int32 = 4
     private static let contentTop: Int32 = 46    // below the tab bar
+    nonisolated(unsafe) private static var nameRetries = 0
+    nonisolated(unsafe) private static var dexTotal: Int?   // how many evolution lines can hatch (dex progress)
     nonisolated(unsafe) private static var pendingAlert: String?
     nonisolated(unsafe) private static var refreshing = false
     nonisolated(unsafe) private static var stayVisible = false
@@ -95,7 +102,8 @@ enum WindowsTray {
         // Single instance: hold a named mutex for the process's life. If another instance already owns
         // it, ask that one to show its popover (so re-launching from the Start menu feels responsive)
         // and exit.
-        instanceMutex = "Local\\PokeTokenBar-SingleInstance".withCString(encodedAs: UTF16.self) {
+        instanceMutex = (ProcessInfo.processInfo.environment["PTB_STATE_DIR"] == nil
+            ? "Local\\PokeTokenBar-SingleInstance" : "Local\\PokeTokenBar-QA").withCString(encodedAs: UTF16.self) {
             CreateMutexW(nil, false, $0)
         }
         if GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
@@ -197,6 +205,13 @@ enum WindowsTray {
         let disp = await companion.windowsDisplay   // Sendable snapshot (single actor hop)
 
         var claude5h: Int?, claude7d: Int?
+        // Start from the last known limits so a restart (or a 429 right after it) doesn't blank them.
+        lock.withLock {
+            guard !savedLimitsLoaded else { return }
+            savedLimitsLoaded = true
+            guard let s = SavedLimits.load() else { return }
+            lastClaude5h = s.h5; lastClaude7d = s.d7; lastResets = (s.h5Reset, s.d7Reset)
+        }
         // Throttle the oauth/usage fetch to ≥25s apart. Every user action (buy/use/language change)
         // calls scheduleRefresh, so without this a burst of clicks would hammer the endpoint and trip
         // its 429 rate-limit. The 30s poll timer still refetches each tick; action-driven refreshes
@@ -207,13 +222,26 @@ enum WindowsTray {
             if due { lastLimitFetch = now }
             return due
         }
-        if limitDue {
+        if limitDue, WindowsUpdate.qaDir == nil {   // QA uses the copied limits: extra polling gets the real app blocked
             do {
                 let limits = try await OAuthLimitsProvider().fetch(allowKeychainPrompt: false)
                 claude5h = limits.fiveHour?.utilization.map { Int($0.rounded()) }
                 claude7d = limits.sevenDay?.utilization.map { Int($0.rounded()) }
-                lock.withLock { lastClaude5h = claude5h; lastClaude7d = claude7d }
+                let resets = (h5: limits.fiveHour?.resetDate, d7: limits.sevenDay?.resetDate)
+                lock.withLock { lastClaude5h = claude5h; lastClaude7d = claude7d; lastResets = resets; limitBackoff = 0 }
+                SavedLimits(h5: claude5h, h5Reset: resets.h5, d7: claude7d, d7Reset: resets.d7).save()
             } catch {
+                // Back off on 429 as macOS does; polling on through it only extends the block.
+                if case LimitsError.rateLimited(let retryAfter) = error {
+                    lock.withLock {
+                        limitBackoff = limitBackoff == 0 ? 300 : min(limitBackoff * 2, 3600)
+                        lastLimitFetch = now.addingTimeInterval((retryAfter ?? limitBackoff) - 25)
+                    }
+                }
+                AppLog.write("claude limits failed: \(error)")
+                if ProcessInfo.processInfo.environment["PTB_STATE_DIR"] != nil {   // AppLog is off outside the installed app
+                    FileHandle.standardError.write(Data("claude limits failed: \(error)\n".utf8))
+                }
                 // Transient failure (429, offline, expired token) — reuse the last-good % rather than
                 // blanking the Home limit rows to "—" (macOS keeps the last value stale, not empty).
                 (claude5h, claude7d) = lock.withLock { (lastClaude5h, lastClaude7d) }
@@ -244,6 +272,14 @@ enum WindowsTray {
                let ic = WindowsImaging.hicon(fromPNG: png) {
                 lock.withLock { dexIcons[item.speciesID] = ic }
             }
+        }
+        // The web popup draws the animated GIFs straight from the sprite cache folder; make sure they're there.
+        for (id, shiny) in disp.dex.map({ ($0.speciesID, $0.isShiny) }) + disp.lineNodes.map({ ($0.id, disp.isShiny) })
+        where !SpriteStore.isCached(speciesID: id, animated: true, shiny: shiny) {
+            _ = await SpriteStore.shared.data(speciesID: id, animated: true, shiny: shiny)
+        }
+        if lock.withLock({ dexTotal == nil }), let index = try? await PokeAPIClient.shared.baseSpeciesIndex() {
+            lock.withLock { dexTotal = index.count }
         }
         // Pre-fetch evolution-line sprites (Home card thumbnails) — one per node species.
         for node in disp.lineNodes {
@@ -294,6 +330,7 @@ enum WindowsTray {
         us.claudeIn = ct?.inputTokens ?? 0; us.claudeOut = ct?.outputTokens ?? 0
         us.claudeCacheW = ct?.cacheCreationTokens ?? 0; us.claudeCacheR = ct?.cacheReadTokens ?? 0
         us.claude5h = claude5h; us.claude7d = claude7d
+        (us.claude5hReset, us.claude7dReset) = lock.withLock { (lastResets.h5, lastResets.d7) }
         us.claudeUsed = period(claude, monthStart).totalTokens > 0
         us.codexUsed = period(codex, monthStart).totalTokens > 0
         us.geminiUsed = period(gemini, monthStart).totalTokens > 0
@@ -309,7 +346,7 @@ enum WindowsTray {
         us.hermesToday = het?.totalTokens ?? 0; us.hermesCost = het?.totalCost ?? 0
 
         let tip = buildTip(disp: disp, claude: claude, claude5h: claude5h, claude7d: claude7d)
-        let alert = limitAlert(claude7d)
+        let alert = limitAlert(claude7d, disp.languageCode)
 
         lock.withLock {
             pendingTip = tip; currentDisplay = disp; currentUsage = us
@@ -322,17 +359,31 @@ enum WindowsTray {
         // animated GIF (the same PokeAPI asset the tray icon frames are decoded from) so the Obsidian
         // note shows the same idle motion as the popover/tray icon; fall back to the static sprite if
         // no animated asset exists for that species.
-        var spriteData: Data?; var spriteIsGIF = false
+        var spriteData: Data?
         if disp.isEgg {
             spriteData = await SpriteStore.shared.eggData()
         } else if let id = disp.speciesID {
             if let gif = await SpriteStore.shared.data(speciesID: id, animated: true, shiny: disp.isShiny) {
-                spriteData = gif; spriteIsGIF = true
+                spriteData = gif
             } else {
                 spriteData = await SpriteStore.shared.data(speciesID: id, animated: false, shiny: disp.isShiny)
             }
         }
-        WindowsObsidianExport.write(disp: disp, usage: us, spriteData: spriteData, spriteIsGIF: spriteIsGIF)
+        // QA runs on a copied state (PTB_STATE_DIR) must not overwrite the user's real note.
+        // While species names are still loading, keep the last good files rather than a nameless card.
+        let namesReady = disp.isEgg || !disp.lineNodes.isEmpty || lock.withLock { nameRetries >= 5 }
+        if namesReady {
+            let state = WindowsWebState(disp: disp, usage: us, update: nil, updating: false, dexTotal: nil,
+                                        next: homeToNext(disp), stageFallback: tr(disp.languageCode, "부화 중", "Incubating", "孵化中"))
+            WindowsStatusFile.write(state)
+            WindowsObsidianExport.write(state, spriteData: spriteData)
+        }
+
+        // Species names load asynchronously after launch; without this the companion stays nameless until
+        // the next timer refresh. Bounded so an offline machine doesn't spin.
+        if !disp.isEgg, disp.lineNodes.isEmpty, lock.withLock({ nameRetries += 1; return nameRetries <= 5 }) {
+            Task.detached { try? await Task.sleep(nanoseconds: 2_000_000_000); scheduleRefresh() }
+        }
 
         // Background release check — long throttle (the timer path), with a Windows toast on detection.
         // Opening the popover checks with no throttle but WITHOUT a toast (see togglePopup) — the banner
@@ -353,12 +404,23 @@ enum WindowsTray {
         guard due else { return }
         Task.detached {
             guard let upd = await WindowsUpdate.check() else { return }
-            let isNew = lock.withLock { () -> Bool in let changed = availableUpdate != upd; availableUpdate = upd; return changed }
-            if toast && isNew {
-                queueToast(L("새 버전 \(upd.version) 사용 가능", "Update available: \(upd.version)", "新バージョン \(upd.version) が利用可能"))
+            lock.withLock { availableUpdate = upd }
+            if toast, UserDefaults.standard.string(forKey: "updateNoticed") != WindowsUpdate.dayKey(upd.version), let sinkHwnd {
+                _ = PostMessageW(sinkHwnd, noticeMessage, 0, 0)
             }
             resizePopupForBanner()   // grow the window if it's open so the banner doesn't clip content
         }
+    }
+
+    /// UI thread: the corner notice, once a day per version. Skipped for now (and tried again at the next
+    /// check) while Windows says the user is presenting; an open popup already shows the same news.
+    private static func showUpdateNotice() {
+        guard let upd = lock.withLock({ availableUpdate }), !lock.withLock({ updating }), WindowsNotice.allowed else { return }
+        UserDefaults.standard.set(WindowsUpdate.dayKey(upd.version), forKey: "updateNoticed")
+        _ = UserDefaults.standard.synchronize()
+        if WindowsWebPopup.isOpen { return }
+        let toast = { queueToast(L("새 버전 \(upd.version) 사용 가능", "Update available: \(upd.version)", "新バージョン \(upd.version) が利用可能")) }
+        if WindowsWebPopup.usable { WindowsNotice.show(onFail: toast) } else { toast() }
     }
 
     /// Resize the (visible) popup to the current effective height and repaint — used when the update
@@ -367,6 +429,7 @@ enum WindowsTray {
     /// is launched and hands off to the running one.
     private static func showPopup() {
         guard let popupHwnd else { return }
+        if WindowsWebPopup.usable { if !WindowsWebPopup.raise() { togglePopup() }; return }
         if IsWindowVisible(popupHwnd) { _ = SetForegroundWindow(popupHwnd) } else { togglePopup() }
     }
 
@@ -376,7 +439,7 @@ enum WindowsTray {
             _ = SetWindowPos(popupHwnd, nil, 0, 0, popupWidth, effectivePopupHeight(),
                              UINT(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
         }
-        InvalidateRect(popupHwnd, nil, true)
+        repaintPopup()
     }
 
     private static func companionIcon(_ disp: CompanionDisplay) async -> HICON? {
@@ -422,7 +485,8 @@ enum WindowsTray {
         if showTok { parts.append("Claude \(TokenFormatter.compact(today?.totalTokens ?? 0)) today") }
         if showCost { parts.append(TokenFormatter.cost(today?.totalCost ?? 0)) }
         if showLim {
-            let lim = [claude5h.map { "5h \($0)%" }, claude7d.map { "7d \($0)%" }].compactMap { $0 }
+            let lim = [claude5h.map { tr(disp.languageCode, "5시간 \(left($0))% 남음", "5h \(left($0))% left", "5時間 残り\(left($0))%") },
+                       claude7d.map { tr(disp.languageCode, "주간 \(left($0))% 남음", "7d \(left($0))% left", "週間 残り\(left($0))%") }].compactMap { $0 }
             if !lim.isEmpty { parts.append("(\(lim.joined(separator: ", ")))") }
         }
         if !parts.isEmpty { lines.append(parts.joined(separator: " ")) }
@@ -442,10 +506,18 @@ enum WindowsTray {
 
     /// Localize a UI string to the current companion language (uiLang set each paint).
     private static func L(_ ko: String, _ en: String, _ ja: String) -> String {
-        switch uiLang { case "ko": return ko; case "ja": return ja; default: return en }
+        tr(uiLang, ko, en, ja)
     }
 
-    private static func limitAlert(_ claude7d: Int?) -> String? {
+    /// `L` with an explicit language, for the refresh task (uiLang belongs to the window thread).
+    static func tr(_ lang: String, _ ko: String, _ en: String, _ ja: String) -> String {
+        switch lang { case "ko": return ko; case "ja": return ja; default: return en }
+    }
+
+    /// Limits are always shown as what remains, like the popup.
+    private static func left(_ used: Int) -> Int { max(0, min(100, 100 - used)) }
+
+    private static func limitAlert(_ claude7d: Int?, _ lang: String) -> String? {
         guard UserDefaults.standard.object(forKey: "limitAlertsEnabled") as? Bool ?? true else { lastAlertTier = 0; return nil }
         let pct = claude7d ?? 0
         let warn = UserDefaults.standard.object(forKey: "warnThreshold") as? Int ?? 80
@@ -453,7 +525,9 @@ enum WindowsTray {
         let tier = pct >= crit ? 2 : pct >= warn ? 1 : 0   // edge-triggered on tier level
         defer { lastAlertTier = tier }
         guard tier > lastAlertTier else { return nil }
-        return tier >= 2 ? "Claude weekly limit at \(pct)% — imminent!" : "Claude weekly limit at \(pct)% — heads up!"
+        let n = left(pct)
+        return tier >= 2 ? tr(lang, "Claude 주간 한도 \(n)% 남음. 거의 다 썼어요!", "Claude weekly limit: only \(n)% left!", "Claude週間上限 残り\(n)%。もうすぐ上限です！")
+                         : tr(lang, "Claude 주간 한도 \(n)% 남음", "Claude weekly limit: \(n)% left", "Claude週間上限 残り\(n)%")
     }
 
     private static func queueToast(_ message: String) {
@@ -480,6 +554,7 @@ enum WindowsTray {
         nid.hIcon = displayedIcon()
         _ = Shell_NotifyIconW(DWORD(NIM_MODIFY), &nid)
         if let popupHwnd, IsWindowVisible(popupHwnd) { InvalidateRect(popupHwnd, nil, true) }
+        pushWebState()
         if let msg = lock.withLock({ let m = pendingAlert; pendingAlert = nil; return m }) {
             notify(title: "PokeTokenBar", message: msg)
         }
@@ -571,7 +646,7 @@ enum WindowsTray {
     // net effect: the popup never visibly appears. Fix: temporarily attach our input queue to the
     // real foreground thread's, which is the documented way to borrow foreground rights without
     // synthetic key injection.
-    private static func forceForeground(_ hwnd: HWND) {
+    static func forceForeground(_ hwnd: HWND) {
         let fg = GetForegroundWindow()
         let fgThread = fg.flatMap { GetWindowThreadProcessId($0, nil) } ?? 0
         let thisThread = GetCurrentThreadId()
@@ -584,8 +659,28 @@ enum WindowsTray {
         }
     }
 
+    /// Redraw whichever popup is in use. Safe from any thread.
+    private static func repaintPopup() {
+        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        if let sinkHwnd { _ = PostMessageW(sinkHwnd, webMessage, 0, 0) }
+    }
+
+    /// Close the web popup and open the classic one — the WebView2 runtime is missing or didn't start.
+    static func fallBackToClassicPopup() {
+        if let popupHwnd, !IsWindowVisible(popupHwnd) { togglePopup() }
+    }
+
     private static func togglePopup() {
         guard let popupHwnd else { return }
+        if WindowsWebPopup.usable {
+            WindowsNotice.close()   // same corner, same news
+            if WindowsWebPopup.toggle(pinned: stayVisible) {   // opened
+                pushWebState()
+                checkForUpdate(minInterval: 0, toast: false)
+                scheduleRefresh()
+            }
+            return
+        }
         if IsWindowVisible(popupHwnd) { _ = ShowWindow(popupHwnd, SW_HIDE); return }
         var wa = RECT()
         _ = SystemParametersInfoW(UINT(SPI_GETWORKAREA), 0, &wa, 0)
@@ -740,6 +835,7 @@ enum WindowsTray {
 
     private static func homeToNext(_ d: CompanionDisplay) -> String {
         let n = TokenFormatter.compact(d.isEgg ? d.eggTokensToHatch : d.tokensToNext)
+        let L = { tr(d.languageCode, $0, $1, $2) }
         if d.isEgg { return L("부화까지 \(n)", "\(n) to hatch", "孵化まで\(n)") }
         if d.isFinalStage { return L("졸업까지 \(n)", "\(n) to graduation", "卒業まで\(n)") }
         return L("진화까지 \(n)", "\(n) to evolve", "進化まで\(n)")
@@ -754,9 +850,9 @@ enum WindowsTray {
         let color = p >= 90 ? rgb(232, 96, 96) : (p >= 70 ? rgb(232, 184, 72) : rgb(96, 200, 120))
         SetTextColor(hdc, pct == nil ? rgb(120, 120, 132) : color)
         var pr = RECT(left: popupWidth - 96, top: y, right: popupWidth - 16, bottom: y + 22)
-        drawText(pct == nil ? "—" : "\(p)%", in: hdc, rect: &pr, format: UINT(DT_RIGHT | DT_SINGLELINE))
+        drawText(pct == nil ? "—" : L("\(left(p))% 남음", "\(left(p))% left", "残り\(left(p))%"), in: hdc, rect: &pr, format: UINT(DT_RIGHT | DT_SINGLELINE))
         SelectObject(hdc, o); DeleteObject(lf)
-        drawProgress(hdc, RECT(left: 20, top: y + 26, right: popupWidth - 16, bottom: y + 34), Double(p) / 100.0, color)
+        drawProgress(hdc, RECT(left: 20, top: y + 26, right: popupWidth - 16, bottom: y + 34), pct == nil ? 0 : Double(left(p)) / 100.0, color)
     }
 
     private static func paintHome(_ hdc: HDC?, _ disp: CompanionDisplay, _ u: UsageSnapshot) {
@@ -1233,7 +1329,7 @@ enum WindowsTray {
         let pf = makeFont(-13, bold: true); o = SelectObject(hdc, pf)
         SetTextColor(hdc, rgb(200, 200, 210))
         var pr = RECT(left: popupWidth - 62, top: y, right: popupWidth - 24, bottom: y + 24)
-        drawText("\(value)%", in: hdc, rect: &pr, format: UINT(DT_RIGHT | DT_VCENTER | DT_SINGLELINE))
+        drawText(L("\(value)% 씀", "\(value)% used", "\(value)%使用"), in: hdc, rect: &pr, format: UINT(DT_RIGHT | DT_VCENTER | DT_SINGLELINE))
         SelectObject(hdc, o); DeleteObject(pf)
         buttonHits.append((RECT(left: trackL, top: y - 4, right: trackR, bottom: y + 28), action))   // click target = track
     }
@@ -1260,7 +1356,7 @@ enum WindowsTray {
     /// Expand/collapse a Settings dropdown (1=language, 2=interval); clicking the open one closes it.
     private static func toggleDropdown(_ which: Int) {
         openDropdown = (openDropdown == which) ? 0 : which
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
     }
 
     /// Pick a refresh-interval preset (index into [0,60,120,300,900]) and collapse the dropdown.
@@ -1270,21 +1366,21 @@ enum WindowsTray {
         UserDefaults.standard.set(presets[index], forKey: "refreshIntervalSec")
         openDropdown = 0
         applyRefreshInterval()
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
     }
 
     /// Toggle a "show in tray tooltip" flag, then rebuild the tooltip on the next refresh.
     private static func toggleTip(_ key: String) {
         let on = UserDefaults.standard.object(forKey: key) as? Bool ?? (key != "tipShowCost")
         UserDefaults.standard.set(!on, forKey: key)
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
         scheduleRefresh()
     }
 
     private static func toggleLimitAlerts() {
         let on = UserDefaults.standard.object(forKey: "limitAlertsEnabled") as? Bool ?? true
         UserDefaults.standard.set(!on, forKey: "limitAlertsEnabled")
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
     }
 
     /// Map a click on a threshold slider track to a value snapped to 5, clamped to [lo, hi].
@@ -1295,7 +1391,7 @@ enum WindowsTray {
         var v = lo + Int((frac * Double(hi - lo)).rounded())
         v = max(lo, min(hi, (v / 5) * 5))
         UserDefaults.standard.set(v, forKey: warn ? "warnThreshold" : "critThreshold")
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
     }
 
     private static func rarityColor(_ r: String) -> COLORREF {
@@ -1342,22 +1438,30 @@ enum WindowsTray {
 
     private static func handlePopupClick(x: Int32, y: Int32) {
         for (rect, action) in buttonHits where x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom {
+            performAction(action, x: x, rect: rect)
+            return
+        }
+    }
+
+    /// Run one popup action (shared by the classic popup's hit rects and the web popup's buttons).
+    private static func performAction(_ action: Int, x: Int32 = 0, rect: RECT = RECT()) {
+        defer { _ = UserDefaults.standard.synchronize() }   // on disk now: a power cut must not undo a setting
             switch action {
             case 100...104:   // tab switch (Home/Bag/Shop/Dex/Settings)
                 popupView = action - 100
                 if popupView == 3 { dexScroll = 0 }
                 if popupView == 4 { settingsScroll = 0; openDropdown = 0 }
-                if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+                repaintPopup()
             case 10, 11, 12: openDropdown = 0; setLanguage(action)   // pick language + close dropdown
             case 13: toggleNotifications()
             case 30: applyUpdate()
             case 31: skipUpdate()
             case 40, 41, 42, 43, 44:   // Home provider tab (Claude/Codex/Gemini/OpenCode/Hermes) — switch breakdown/limits
                 selectedHomeProvider = action - 40
-                if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+                repaintPopup()
             case 50: setThreshold(warn: true, x: x, rect: rect)    // warning-threshold slider
             case 51: setThreshold(warn: false, x: x, rect: rect)   // critical-threshold slider
-            case 53: WindowsAutostart.toggle(); if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+            case 53: WindowsAutostart.toggle(); repaintPopup()
             case 54: toggleLimitAlerts()
             case 55: toggleTip("tipShowTokens")
             case 56: toggleTip("tipShowCost")
@@ -1367,8 +1471,34 @@ enum WindowsTray {
             case 70...74: selectInterval(action - 70)   // interval preset
             default: doAction(action)
             }
-            return
+    }
+
+    /// A message from the web popup page. Only actions the page can legitimately send are accepted.
+    static func handleWebAction(_ action: Int, value: Int?) {
+        defer { _ = UserDefaults.standard.synchronize() }   // on disk now: a power cut must not undo a setting
+        switch action {
+        case 0: pushWebState()   // page (re)loaded
+        case 50, 51:
+            guard let value else { return }
+            let (lo, hi) = action == 50 ? (50, 95) : (80, 100)
+            UserDefaults.standard.set(max(lo, min(hi, value / 5 * 5)), forKey: action == 50 ? "warnThreshold" : "critThreshold")
+            repaintPopup()
+        case 80...82: WindowsWebPopup.setShell(action - 80); repaintPopup()
+        case 1...5, 20, 10...13, 30, 31, 53...57, 70...74: performAction(action)
+        default: break
         }
+    }
+
+    /// UI thread: send the current snapshot to the web popup, if it is open.
+    private static func pushWebState() {
+        guard WindowsWebPopup.wantsState || WindowsNotice.wantsState else { return }
+        let (disp, us, upd, busy, total) = lock.withLock { (currentDisplay, currentUsage, availableUpdate, updating, dexTotal) }
+        uiLang = disp.languageCode
+        let state = WindowsWebState(disp: disp, usage: us, update: upd?.version, notes: upd?.notes ?? "", updating: busy,
+                                             dexTotal: total, next: homeToNext(disp),
+                                             stageFallback: disp.isEgg ? L("부화 중", "Incubating", "孵化中") : "")
+        if WindowsWebPopup.wantsState { WindowsWebPopup.push(state) }
+        if WindowsNotice.wantsState { WindowsNotice.push(state) }
     }
 
     /// Change the companion language (10=en, 11=ko, 12=ja), persist, and re-render.
@@ -1379,7 +1509,7 @@ enum WindowsTray {
             await companion.setLanguage(lang)
             let disp = await companion.windowsDisplay
             lock.withLock { currentDisplay = disp }
-            if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+            repaintPopup()
             scheduleRefresh()   // regenerate report/name text in the new language
         }
     }
@@ -1395,24 +1525,24 @@ enum WindowsTray {
         let version = lock.withLock { () -> String? in
             let v = availableUpdate?.version; availableUpdate = nil; return v
         }
-        if let version { UserDefaults.standard.set(version, forKey: "skippedUpdateVersion") }
+        if let version { UserDefaults.standard.set(WindowsUpdate.dayKey(version), forKey: "updateSnoozed") }
         resizePopupForBanner()
     }
 
-    /// Auto-update: download the release installer (via `gh`, which follows the asset redirect), and
+    /// Auto-update: download the release installer, check it against GitHub's checksum, and
     /// hand off to a detached updater script that waits for this app to exit, runs the installer in
     /// place, and relaunches. Falls back to opening the release page (manual download) if any step
-    /// fails — e.g. `gh` not installed, no matching asset, or a non-writable install dir.
+    /// fails — e.g. no matching asset, a bad download, or a non-writable install dir.
     private static func applyUpdate() {
         guard let upd = lock.withLock({ availableUpdate }) else { return }
         // Guard against double-clicks; flip on the full-cover overlay immediately for instant feedback.
         let start = lock.withLock { () -> Bool in if updating { return false }; updating = true; updateDots = 0; return true }
         guard start else { return }
-        if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+        repaintPopup()
         Task.detached {
-            if !performUpdate(upd) {   // on success the app quits (overlay stays until then)
+            if !(await performUpdate(upd)) {   // on success the app quits (overlay stays until then)
                 lock.withLock { updating = false }
-                if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+                repaintPopup()
                 WindowsUpdate.openReleasePage(upd.url)
             }
         }
@@ -1440,53 +1570,52 @@ enum WindowsTray {
         SelectObject(hdc, o); DeleteObject(sf)
     }
 
-    private static func performUpdate(_ upd: WindowsUpdate.Available) -> Bool {
+    private static func performUpdate(_ upd: WindowsUpdate.Available) async -> Bool {
         let fm = FileManager.default
         let base = fm.temporaryDirectory.appendingPathComponent("ptb-update-\(upd.version)")
         let dl = base.appendingPathComponent("dl")
         try? fm.removeItem(at: base)
         guard (try? fm.createDirectory(at: dl, withIntermediateDirectories: true)) != nil else { return false }
-        // Download the installer asset from the public release (gh follows the asset redirect). If the
-        // release carries no matching installer, this fails and `applyUpdate` opens the release page.
-        guard runToCompletion("gh release download \(upd.version) --repo \(WindowsUpdate.repo) --pattern \"*Setup*.exe\" --dir \"\(dl.path)\" --clobber"),
-              let setup = (try? fm.contentsOfDirectory(at: dl, includingPropertiesForKeys: nil))?
-                .first(where: { $0.pathExtension.lowercased() == "exe" }) else { return false }
+        let setup = dl.appendingPathComponent("PokeTokenBar-Setup.exe")
+        guard let data = await WindowsUpdate.download(upd), (try? data.write(to: setup)) != nil else { return false }
+        if WindowsUpdate.qaDir != nil {   // a QA run stops here: the installer would replace the user's app
+            FileHandle.standardError.write(Data("update: verified \(data.count) bytes\n".utf8))
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // PTB_QA_SETUP: a test installer for another folder, to exercise the hand-off itself.
+            guard let test = ProcessInfo.processInfo.environment["PTB_QA_SETUP"] else { return true }
+            try? fm.removeItem(at: setup)
+            guard (try? fm.copyItem(atPath: test, toPath: setup.path)) != nil else { return false }
+        }
         // Hand off to a detached script: wait for this app to exit, then run the installer silently — it
         // reinstalls in place and relaunches the app via its [Run] entry. Then quit so the files unlock.
-        guard launchUpdater(setup: setup.path, base: base.path) else { return false }
+        guard launchUpdater(base: base) else { return false }
         if let sinkHwnd { _ = PostMessageW(sinkHwnd, UINT(WM_COMMAND), WPARAM(menuQuit), 0) }
         return true
     }
 
-    /// Run a command (CREATE_NO_WINDOW) to completion; true iff it exited 0 within the timeout.
-    private static func runToCompletion(_ commandLine: String, timeout: Double = 120) -> Bool {
-        let tmp = FileManager.default.temporaryDirectory
-        let o = tmp.appendingPathComponent("ptb-up-\(UUID().uuidString).out")
-        let e = tmp.appendingPathComponent("ptb-up-\(UUID().uuidString).err")
-        defer { try? FileManager.default.removeItem(at: o); try? FileManager.default.removeItem(at: e) }
-        guard let p = WindowsProcess(commandLine: commandLine, stdoutPath: o.path, stderrPath: e.path), p.launched else { return false }
-        defer { p.cleanup() }
-        p.closeStdin()
-        guard p.waitFor(timeout) else { p.terminate(); return false }
-        return p.exitCode == 0
+    /// Waits for `pid` to exit, runs dl\\PokeTokenBar-Setup.exe next to it silently (it reinstalls in place and
+    /// relaunches the app via its [Run] entry), then removes its own folder. cmd reads the file in the
+    /// system code page, so it holds no paths (%~dp0 instead: user folders can be Korean), only ASCII and
+    /// CRLF; tools are named in full because Git's `find` may come first on PATH.
+    static func updaterScript(pid: DWORD) -> String {
+        [
+            "@echo off",
+            "set S=%SystemRoot%\\System32",
+            "cd /d \"%S%\"",
+            ":wait",
+            "\"%S%\\tasklist.exe\" /fi \"pid eq \(pid)\" 2>nul | \"%S%\\find.exe\" \" \(pid) \" >nul && ( \"%S%\\ping.exe\" -n 2 127.0.0.1 >nul & goto wait )",
+            "\"%~dp0dl\\PokeTokenBar-Setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+            "(goto) 2>nul & rmdir /s /q \"%~dp0\"",
+            "",
+        ].joined(separator: "\r\n")
     }
 
-    /// Write a batch script that waits for this PID to exit, runs the downloaded installer silently
-    /// (which reinstalls in place and relaunches the app via its [Run] entry), and cleans up. Launched
-    /// detached so it outlives the app.
-    private static func launchUpdater(setup: String, base: String) -> Bool {
+    /// Start the script detached, so it outlives the app.
+    private static func launchUpdater(base: URL) -> Bool {
         let pid = GetCurrentProcessId()
         let tmp = FileManager.default.temporaryDirectory
-        let cmdPath = tmp.appendingPathComponent("ptb-apply-\(pid).cmd").path
-        let script = """
-        @echo off
-        :wait
-        tasklist /fi "pid eq \(pid)" 2>nul | find "\(pid)" >nul && ( ping -n 2 127.0.0.1 >nul & goto wait )
-        "\(setup)" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-        rmdir /s /q "\(base)" 2>nul
-        del "%~f0" >nul 2>&1
-        """
-        guard (try? script.write(toFile: cmdPath, atomically: true, encoding: .utf8)) != nil else { return false }
+        let cmdPath = base.appendingPathComponent("apply.cmd").path
+        guard (try? updaterScript(pid: pid).write(toFile: cmdPath, atomically: true, encoding: .ascii)) != nil else { return false }
         let comspec = ProcessInfo.processInfo.environment["ComSpec"] ?? "C:\\Windows\\System32\\cmd.exe"
         // Detached — must outlive this process, so don't wait/cleanup (our handles close on exit).
         return WindowsProcess(commandLine: "\"\(comspec)\" /c \"\(cmdPath)\"",
@@ -1509,7 +1638,7 @@ enum WindowsTray {
             // Immediate feedback: refresh the shop/wallet snapshot + repaint, then a full refresh.
             let disp = await companion.windowsDisplay
             lock.withLock { currentDisplay = disp }
-            if let popupHwnd { InvalidateRect(popupHwnd, nil, true) }
+            repaintPopup()
             scheduleRefresh()
         }
     }
@@ -1545,6 +1674,12 @@ enum WindowsTray {
         case WindowsTray.updateMessage:
             WindowsTray.applySnapshot()
             return 0
+        case WindowsTray.noticeMessage:
+            WindowsTray.showUpdateNotice()
+            return 0
+        case WindowsTray.webMessage:
+            WindowsTray.pushWebState()
+            return 0
         case WindowsTray.showMessage:   // a second instance asked us to surface the popover
             WindowsTray.showPopup()
             return 0
@@ -1557,6 +1692,7 @@ enum WindowsTray {
             }
             return 0
         case UINT(WM_TIMER):
+            if WindowsWebPopup.handleTimer(wParam) || WindowsNotice.handleTimer(wParam) { return 0 }
             if wParam == WindowsTray.animTimerID { WindowsTray.animateTick() }
             else { WindowsTray.scheduleRefresh() }
             return 0
@@ -1675,6 +1811,26 @@ struct ShopCardEntry: Sendable {
     var action: Int        // handlePopupClick action id
 }
 
+/// Last fetched Claude limits (percent used), kept across restarts.
+struct SavedLimits: Codable, Equatable {
+    var h5: Int?, h5Reset: Date?, d7: Int?, d7Reset: Date?
+
+    /// A window that has already reset says nothing about the current one.
+    func dropping(expiredAt now: Date) -> SavedLimits {
+        var s = self
+        if s.h5Reset.map({ $0 <= now }) ?? true { s.h5 = nil; s.h5Reset = nil }
+        if s.d7Reset.map({ $0 <= now }) ?? true { s.d7 = nil; s.d7Reset = nil }
+        return s
+    }
+    /// A file rather than UserDefaults, so it is on disk at once and QA runs keep their own.
+    private static var file: URL { WindowsWebPopup.dataDir.appendingPathComponent("claude-limits.json") }
+    func save() { try? JSONEncoder().encode(self).write(to: Self.file, options: .atomic) }
+    static func load() -> SavedLimits? {
+        (try? Data(contentsOf: file))
+            .flatMap { try? JSONDecoder().decode(SavedLimits.self, from: $0) }?.dropping(expiredAt: Date())
+    }
+}
+
 /// Combined usage + limits for the Home tab (computed in refresh from parsed logs).
 struct UsageSnapshot: Sendable {
     var todayTokens = 0, weekTokens = 0, monthTokens = 0
@@ -1682,6 +1838,7 @@ struct UsageSnapshot: Sendable {
     var claudeToday = 0; var claudeCost = 0.0
     var claudeIn = 0, claudeOut = 0, claudeCacheW = 0, claudeCacheR = 0
     var claude5h: Int?, claude7d: Int?
+    var claude5hReset: Date?, claude7dReset: Date?
     // month usage > 0 → provider pill visibility. OpenCode/Hermes are SQLite-backed (macOS system
     // SQLite3 / vendored CSQLite on Windows) — read only where that module exists.
     var claudeUsed = false, codexUsed = false, geminiUsed = false, opencodeUsed = false, hermesUsed = false
@@ -1695,6 +1852,8 @@ struct DexItem: Sendable {
     var name: String
     var rarity: String
     var isShiny: Bool
+    var baseID: Int
+    var caughtAt: Date?
 }
 
 extension CompanionStore {
@@ -1748,7 +1907,8 @@ extension CompanionStore {
             dex: dexEntriesSorted.map { e in
                 DexItem(speciesID: e.finalID,
                         name: dexStoredChainNames(e)?[e.finalID] ?? "#\(e.finalID)",
-                        rarity: String(describing: e.rarity), isShiny: e.isShiny)
+                        rarity: String(describing: e.rarity), isShiny: e.isShiny,
+                        baseID: e.baseID, caughtAt: e.caughtAt)
             },
             lineNodes: hasActive ? lineNodes.map { EvoThumb(id: $0.id, kind: $0.kind) } : [],
             languageCode: language.rawValue,

@@ -14,7 +14,7 @@ actor SpriteStore {
     private var mem: [String: Data] = [:]
     private var memOrder: [String] = []   // LRU 순서(최근 접근이 뒤). 상한 초과 시 앞(오래된 것)부터 evict
     private let memLimit = 24              // in-memory 스프라이트 캐시 상한 — 세션 중 종 변경 누적 무한증가 방지(#H1)
-    private let dir: URL = {
+    static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PokeTokenBar/sprites")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -26,11 +26,20 @@ actor SpriteStore {
         "\(speciesID)-\(shiny ? "sh" : "")\(animated ? "a" : "s")"
     }
 
+    /// 디스크 캐시 파일명. 웹 팝업이 폴더에서 직접 읽는다.
+    static func fileName(speciesID: Int, animated: Bool, shiny: Bool) -> String {
+        "\(cacheKey(speciesID: speciesID, animated: animated, shiny: shiny)).\(animated ? "gif" : "png")"
+    }
+    static func isCached(speciesID: Int, animated: Bool, shiny: Bool) -> Bool {
+        FileManager.default.fileExists(atPath: dir.appendingPathComponent(
+            fileName(speciesID: speciesID, animated: animated, shiny: shiny)).path)
+    }
+
     func data(speciesID: Int, animated: Bool, shiny: Bool = false) async -> Data? {
         let key = Self.cacheKey(speciesID: speciesID, animated: animated, shiny: shiny)
         if let d = mem[key] { touch(key); return d }
         let ext = animated ? "gif" : "png"
-        let file = dir.appendingPathComponent("\(key).\(ext)")
+        let file = Self.dir.appendingPathComponent("\(key).\(ext)")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
         let urlStr: String
         switch (animated, shiny) {
@@ -52,7 +61,7 @@ actor SpriteStore {
     func data(itemName: String) async -> Data? {
         let key = "item-\(itemName)"
         if let d = mem[key] { touch(key); return d }
-        let file = dir.appendingPathComponent("\(key).png")
+        let file = Self.dir.appendingPathComponent("\(key).png")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
         guard let url = URL(string: "\(itemBase)/\(itemName).png"),
               let (d, resp) = try? await URLSession.shared.data(from: url),
@@ -66,7 +75,7 @@ actor SpriteStore {
     func eggData() async -> Data? {
         let key = "egg"
         if let d = mem[key] { touch(key); return d }
-        let file = dir.appendingPathComponent("egg.png")
+        let file = Self.dir.appendingPathComponent("egg.png")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
         guard let url = URL(string: "\(base)/egg.png"),
               let (d, resp) = try? await URLSession.shared.data(from: url),
@@ -86,7 +95,7 @@ actor SpriteStore {
         let name = "emoji_u" + cps.joined(separator: "_")
         let key = "noto-\(name)"
         if let d = mem[key] { touch(key); return d }
-        let file = dir.appendingPathComponent("\(key).png")
+        let file = Self.dir.appendingPathComponent("\(key).png")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
         guard let url = URL(string: "https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/128/\(name).png"),
               let (d, resp) = try? await URLSession.shared.data(from: url),

@@ -1,6 +1,7 @@
 #if os(Windows)
 import Foundation
 import WinSDK
+import CWebView2
 
 /// Optional: mirror the current companion/usage report into an Obsidian vault note.
 ///
@@ -10,11 +11,7 @@ import WinSDK
 /// at your vault folder (one line, the absolute path) to turn this on; leave it absent/empty and
 /// nothing changes.
 ///
-/// The note body is a raw HTML block styled to match the tray popover's Home tab (same dark
-/// palette/layout as `WindowsTray.paintHome`) rather than plain Markdown — Obsidian's reading view
-/// renders inline-styled HTML directly, so the note looks like a screenshot of the popup instead of
-/// a text dump. The sprite is inlined as a base64 data URI (not a sibling file) so the note is
-/// self-contained and never shows a broken image if the PNG write races an open editor.
+/// The note is a raw HTML block in the popup's look; Obsidian renders inline-styled HTML directly.
 enum WindowsObsidianExport {
     private static let configURL: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -35,7 +32,7 @@ enum WindowsObsidianExport {
     /// swift-corelibs-foundation on Windows doesn't resolve `TimeZone.current`/`.autoupdatingCurrent`
     /// from the system settings (observed: always reports UTC), so read the offset straight from the
     /// Win32 API instead of trusting Foundation's timezone detection.
-    private static func windowsLocalTimeZone() -> TimeZone {
+    static func windowsLocalTimeZone() -> TimeZone {
         var tzi = TIME_ZONE_INFORMATION()
         let bias: Int32
         switch GetTimeZoneInformation(&tzi) {
@@ -47,193 +44,139 @@ enum WindowsObsidianExport {
         return TimeZone(secondsFromGMT: Int(-bias) * 60) ?? .current
     }
 
-    // MARK: Popup-matching palette (hex twins of the COLORREFs in WindowsTray.paintHome/limitRow)
-
-    private static let cBg = "#1C1C20"
-    private static let cCard = "#141418"
-    private static let cDivider = "#34343C"
-    private static let cTrack = "#383840"
-    private static let cAccent = "#5C98E8"
-    private static let cText = "#F2F2F8"
-    private static let cTextStrong = "#ECECF4"
-    private static let cTextDim = "#9696A2"
-    private static let cTextMuted = "#ACACB8"
-    private static let cPillOnBg = "#284870", cPillOnFg = "#7DC3FF"
-    private static let cPillOffBg = "#2C2C34", cPillOffFg = "#AAAAB6"
-    private static let cGreen = "#60C878", cYellow = "#E8B848", cRed = "#E86060"
-
-    private static func rarityColor(_ r: String) -> String {
-        switch r {
-        case "legendary": return "#C49428"
-        case "rare": return "#2E6CC8"
-        case "uncommon": return "#2E965C"
-        default: return "#5A5A66"
-        }
+    /// Write (or silently skip, if not configured) `PokeTokenBar.md`: the popup's Home tab as one
+    /// self-contained HTML card (images inlined), sized for a narrow side pane. Obsidian picks the
+    /// change up by itself. Best-effort: a write failure is ignored. Other tools should read
+    /// `status.json` (WindowsStatusFile) instead of parsing this markup.
+    static func write(_ s: WindowsWebState, spriteData: Data?) {
+        let env = ProcessInfo.processInfo.environment["PTB_STATE_DIR"]   // QA must not touch the real note
+        guard let folder = env.map({ URL(fileURLWithPath: $0) }) ?? vaultFolder else { return }
+        try? card(s, spriteData: spriteData,
+                  nextData: s.evo.first { $0.kind == "future" }.flatMap { try? Data(contentsOf: SpriteStore.dir.appendingPathComponent($0.src)) }
+                      ?? (s.evo.isEmpty || s.evo.contains { $0.kind == "future" } ? nil : dexIcon),
+                  now: Date(), zone: windowsLocalTimeZone())
+            .write(to: folder.appendingPathComponent("PokeTokenBar.md"), atomically: true, encoding: .utf8)
     }
 
-    private static func limitColor(_ pct: Int) -> String {
-        pct >= 90 ? cRed : (pct >= 70 ? cYellow : cGreen)
+    /// Pixel size from a GIF or PNG header.
+    static func imageSize(_ d: Data) -> (w: Int, h: Int)? {
+        let b = [UInt8](d.prefix(24))
+        guard b.count == 24 else { return nil }
+        if b[0] == 0x47 { return (Int(b[6]) | Int(b[7]) << 8, Int(b[8]) | Int(b[9]) << 8) }
+        if b[0] == 0x89 { return (Int(b[18]) << 8 | Int(b[19]), Int(b[22]) << 8 | Int(b[23])) }
+        return nil
     }
 
-    /// Rounded progress bar (track + fill), same shape as `WindowsTray.drawProgress`.
-    private static func progressBar(_ frac: Double, color: String, height: Int = 8) -> String {
-        let pct = max(0, min(100, Int((frac * 100).rounded())))
-        return """
-        <div style="height:\(height)px;border-radius:\(height/2)px;background:\(cTrack);overflow:hidden;">
-          <div style="height:100%;width:\(pct)%;background:\(color);"></div>
-        </div>
-        """
+    /// Goal of the last form's bar: a closed Pokédex, 24×26.
+    static let dexIcon = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABgAAAAaCAYAAACtv5zzAAAA+ElEQVR42mNgoDFghDHURCT+E6vp1psXjMSqZYEZvkhGgmhXxTEw/CfWEhZkjsaBXVgV3XBwwxCD+ZiQRSzoAp/YRBmCpp2H8/ekyGBogvk27skLnEELsxjDAmTDCQFswXruzRcGBgYGhgkiEv9vvXnByESsYRp9PAwMDAwMyxZ5kJSKmGidTDGCCFuYMzAwMNwogng9Km4H+RZgSy1U80Hckxe0DSJSMho+AE9FP74MUCTjy9G4AL64Y8ElYeLgR5ThZw5sIt0HMOBV1YbC39ZWRXIQDUwcUOJiuvtg4IKIUOqgyAJqlkn0CyJYGTLkIpmsdhEpbScAJEFL6xRuObAAAAAASUVORK5CYII=")
+
+    private static func esc(_ t: String) -> String {
+        t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
     }
 
-    private static func pill(_ text: String, bg: String, fg: String) -> String {
-        "<span style=\"font-size:10px;font-weight:700;background:\(bg);color:\(fg);padding:3px 9px;border-radius:9px;white-space:nowrap;\">\(text)</span>"
+    /// "17:20" today, "수 23:00" later: the note is static, so a countdown would go stale.
+    static func resetText(_ epoch: Double?, now: Date, zone: TimeZone, lang: String) -> String {
+        guard let epoch, epoch > now.timeIntervalSince1970 else { return "" }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let d = Date(timeIntervalSince1970: (epoch / 60).rounded() * 60)
+        let c = cal.dateComponents([.weekday, .hour, .minute], from: d)
+        var t = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        if !cal.isDate(d, inSameDayAs: now) {
+            let names = lang == "ko" ? ["일", "월", "화", "수", "목", "금", "토"]
+                : lang == "ja" ? ["日", "月", "火", "水", "木", "金", "土"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            t = names[(c.weekday ?? 1) - 1] + " " + t
+        }
+        return WindowsTray.tr(lang, "\(t) 초기화", "Resets \(t)", "\(t) リセット")
     }
 
-    /// One "label ...... value" limit row with its own colored progress bar (mirrors `limitRow`).
-    private static func limitRow(_ label: String, _ pct: Int?) -> String {
-        let p = pct ?? 0
-        let color = pct == nil ? cTextDim : limitColor(p)
-        let valueText = pct == nil ? "—" : "\(p)%"
-        return """
-        <div style="margin-top:10px;">
-          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:\(cTextStrong);">
-            <span>\(label)</span><span style="color:\(color);">\(valueText)</span>
-          </div>
-          <div style="margin-top:5px;">\(progressBar(Double(p) / 100.0, color: color, height: 6))</div>
-        </div>
-        """
+    /// The meadow follows the office day: 0 day, 1 afternoon, 2 dusk (the last hour of work), 3 night.
+    /// Work ends at 18:00, on Wednesday and Friday at 17:00. Same table in page/index.html and the herdr card.
+    static func sceneLook(_ now: Date, _ zone: TimeZone) -> Int {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let c = cal.dateComponents([.weekday, .hour], from: now)
+        let h = c.hour ?? 12, end = c.weekday == 4 || c.weekday == 6 ? 17 : 18
+        return h < 6 || h >= end ? 3 : h >= end - 1 ? 2 : h >= end - 3 ? 1 : 0
     }
 
-    /// One "provider · today N · $cost" line for a used provider.
-    private static func providerRow(_ label: String, tokens: Int, cost: Double, showCost: Bool) -> String {
-        let costPart = showCost ? " · \(TokenFormatter.cost(cost))" : ""
-        return """
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:\(cText);padding:4px 0;">
-          <span style="color:\(cTextMuted);">\(label)</span><span>\(TokenFormatter.compact(tokens))\(costPart)</span>
-        </div>
-        """
+    static func card(_ s: WindowsWebState, spriteData: Data?, nextData: Data? = nil, now: Date, zone: TimeZone) -> String {
+        func t(_ ko: String, _ en: String, _ ja: String) -> String { WindowsTray.tr(s.lang, ko, en, ja) }
+        func bar(_ pct: Int, _ color: String, _ track: String = "#0b1511") -> String {
+            "<div style=\"height:10px;background:\(track);padding:2px;box-sizing:border-box;\"><div style=\"height:6px;width:\(max(0, min(100, pct)))%;background:\(color);\"></div></div>"
+        }
+        func row(_ l: String, _ r: String, _ style: String = "") -> String {
+            "<div style=\"display:flex;justify-content:space-between;align-items:baseline;gap:8px;\(style)\"><span>\(l)</span><span style=\"white-space:nowrap;\">\(r)</span></div>"
+        }
+        let look = sceneLook(now, zone)
+        var size: Int32 = 0
+        let scenePtr = ptb_web_scene_png(Int32(look), &size)
+        let scene = scenePtr.map { Data(bytes: $0, count: Int(size)).base64EncodedString() } ?? ""
+        var sprite = ""
+        if let d = spriteData, let px = imageSize(d) {
+            // Whole or 4/3 steps stay crisp at 100/150% scaling. The egg PNG has 32px of air around it.
+            let k = s.egg || px.h * 2 <= 96 ? 2.0 : px.h * 4 / 3 <= 96 ? 4.0 / 3 : 1.0
+            let w = Double(px.w) * k, h = Double(px.h) * k
+            let mime = d.first == 0x47 ? "gif" : "png"
+            sprite = "<img src=\"data:image/\(mime);base64,\(d.base64EncodedString())\" style=\"position:absolute;left:\(Int(104 - w / 2))px;bottom:\(s.egg ? -34 : 30)px;width:\(Int(w))px;height:\(Int(h))px;max-width:none;margin:0;border:0;border-radius:0;background:none;image-rendering:pixelated;\">"
+        }
+        let rarity = ["legendary": (t("전설", "Legendary", "伝説"), "#f4c552"), "rare": (t("희귀", "Rare", "レア"), "#74b9f2"),
+                      "uncommon": (t("고급", "Uncommon", "アンコモン"), "#84d48b"), "common": (t("일반", "Common", "ノーマル"), "#c4bfae")][s.rarity ?? ""]
+        let mute = "color:#a5bbab;", small = "font-size:12px;line-height:18px;"
+
+        func limit(_ name: String, _ l: WindowsWebState.Limit?) -> String {
+            let c = l.map { $0.left <= 10 ? "#ff8272" : $0.left <= 30 ? "#f4c552" : "#6fd07a" } ?? "#a5bbab"
+            let value = l.map { "<span style=\"font-size:22px;font-weight:750;\">\($0.left)%</span> <span style=\"font-size:12px;font-weight:650;\">\(t("남음", "left", "残り"))</span>" } ?? "<span style=\"font-size:22px;\">–</span>"
+            let note = l.map { resetText($0.reset, now: now, zone: zone, lang: s.lang) } ?? t("아직 못 불러왔어요", "Not loaded yet", "まだ取得できていません")
+            return "<div style=\"flex:1 1 0;min-width:0;background:#1e332a;padding:10px;box-sizing:border-box;\"><div style=\"font-size:13px;line-height:18px;\">\(name)</div><div style=\"color:\(c);line-height:30px;white-space:nowrap;\">\(value)</div>\(bar(l?.left ?? 0, c))<div style=\"\(small)\(mute)margin-top:5px;min-height:18px;\">\(note)</div></div>"
+        }
+
+        var h = "<div style=\"background:#14231d;color:#f3f4e2;max-width:440px;overflow:hidden;font-family:Pretendard,'Segoe UI','Malgun Gothic',sans-serif;font-variant-numeric:tabular-nums;\">"
+        h += "<div style=\"position:relative;height:132px;overflow:hidden;image-rendering:pixelated;background:\(["#7fc664", "#b6c458", "#9c924d", "#296054"][look]) url(data:image/png;base64,\(scene)) left bottom/440px 240px repeat-x;\">\(sprite)</div>"
+        h += "<div style=\"background:#f6f3dc;color:#26352d;padding:10px 14px 12px;\">"
+        h += row("<span style=\"font-size:18px;font-weight:750;\">\(s.shiny ? "★ " : "")\(esc(s.name))</span>", rarity.map { "<span style=\"\(small)font-weight:650;background:#26352d;color:\($0.1);padding:1px 8px;\">\($0.0)</span>" } ?? "")
+        // The bar's goal: the next form's silhouette, standing on its right end.
+        var next = ""
+        if let d = nextData, let px = imageSize(d) {
+            let final = d == dexIcon
+            let k = final ? 4.0 / 3 : min(1, 56 / Double(px.w), 40 / Double(px.h)), more = s.evo.filter { $0.kind == "future" }.count - 1
+            next = "<img src=\"data:image/\(d.first == 0x47 ? "gif" : "png");base64,\(d.base64EncodedString())\" style=\"display:inline-block;width:\(Int(Double(px.w) * k))px;height:\(Int(Double(px.h) * k))px;max-width:none;margin:0;border:0;border-radius:0;background:none;\(final ? "" : "filter:brightness(0);opacity:.42;")image-rendering:pixelated;\">" + (more > 0 ? " +\(more)" : "")
+        }
+        h += "<div style=\"display:flex;justify-content:space-between;align-items:flex-end;gap:8px;\(small)color:#4c5f54;margin-top:2px;\"><div style=\"padding-bottom:6px;\"><div>\(esc(s.stage))</div><div>\(esc(s.next))</div></div><div style=\"display:flex;align-items:flex-end;gap:4px;padding-bottom:9px;\">\(next)</div></div>" + bar(Int(s.progress * 100), "#3f9be0", "#26352d") + "</div>"
+        h += "<div style=\"padding:12px 14px;\"><div style=\"\(small)\(mute)\">\(t("오늘 토큰", "Today's tokens", "今日のトークン"))</div>"
+        h += row("<span style=\"font-size:30px;line-height:36px;font-weight:750;\">\(s.usage.today)</span>", "<span style=\"font-weight:650;\">\(s.usage.cost)</span>")
+        if let c = s.provs.first(where: { $0.parts != nil }) {
+            h += "<div style=\"display:flex;gap:6px;margin-top:10px;\">\(limit(t("5시간 한도", "5-hour limit", "5時間の上限"), c.h5))\(limit(t("주간 한도", "Weekly limit", "週間の上限"), c.d7))</div>"
+        }
+        h += "<div style=\"border-top:2px solid #365244;margin-top:12px;padding-top:8px;\(small)\(mute)\">"
+        h += row(t("이번 주", "Week", "今週"), "\(s.usage.week) \(s.usage.weekCost)") + row(t("이번 달", "Month", "今月"), "\(s.usage.month) \(s.usage.monthCost)")
+        for p in s.provs {
+            h += row(p.name, "\(p.tokens) \(p.cost)", "margin-top:6px;")
+            if let x = p.parts { h += row("\(t("입력", "in", "入力")) \(x[0]), \(t("출력", "out", "出力")) \(x[1])", "cache w \(x[2]), r \(x[3])", "font-size:11px;flex-wrap:wrap;gap:0 8px;") }
+        }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let c = cal.dateComponents([.month, .day, .hour, .minute], from: now)
+        let stamp = String(format: "%02d.%02d %02d:%02d", c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
+        return h + "<div style=\"text-align:right;font-size:11px;margin-top:8px;\">\(t("\(stamp) 기준", "As of \(stamp)", "\(stamp) 時点"))</div></div></div></div>\n"
     }
+}
 
-    /// Write (or silently skip, if not configured) `PokeTokenBar.md` with a styled HTML snapshot of
-    /// the companion + usage, laid out like the tray popover's Home tab. Called from the normal
-    /// refresh cycle (timer tick / user action) — Obsidian picks up the change on its own
-    /// file-watcher, no plugin/API round trip needed. Best-effort: never throws, never blocks the
-    /// caller on a write failure (e.g. vault folder deleted, file locked by an editor).
-    static func write(disp: CompanionDisplay, usage u: UsageSnapshot, spriteData: Data?, spriteIsGIF: Bool) {
-        guard let folder = vaultFolder else { return }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "yyyy-MM-dd HH:mm"
-        fmt.timeZone = windowsLocalTimeZone()
+/// `%LOCALAPPDATA%\\PokeTokenBar\\status.json`: the stable, documented surface for integrations (the
+/// herdr card reads it). Additive changes only; bump `version` if a field changes meaning.
+struct WindowsStatusFile: Encodable {
+    var version = 1
+    var updated: Double, spriteDir: String
+    var lang: String, name: String, stage: String, next: String, rarity: String?
+    var egg: Bool, shiny: Bool, progress: Double, sprite: String
+    var evo: [WindowsWebState.Evo], usage: WindowsWebState.Usage, providers: [WindowsWebState.Provider]
 
-        let spriteImg: String
-        if let spriteData {
-            let mime = spriteIsGIF ? "image/gif" : "image/png"
-            let b64 = spriteData.base64EncodedString()
-            spriteImg = "<img src=\"data:\(mime);base64,\(b64)\" width=\"64\" height=\"64\" style=\"image-rendering:pixelated;\" />"
-        } else {
-            spriteImg = ""
-        }
-
-        let rarityBadge: String
-        if !disp.isEgg, let rar = disp.rarityText {
-            rarityBadge = " " + pill(rar.uppercased(), bg: rarityColor(rar), fg: "#FFFFFF")
-        } else {
-            rarityBadge = ""
-        }
-
-        let stageLine: String
-        if disp.isEgg {
-            stageLine = "부화 중"
-        } else if disp.natureText.isEmpty {
-            stageLine = disp.stageText.isEmpty ? " " : disp.stageText
-        } else {
-            stageLine = disp.stageText.isEmpty ? disp.natureText : "\(disp.stageText) · \(disp.natureText)"
-        }
-
-        let toNextText: String
-        let n = TokenFormatter.compact(disp.isEgg ? disp.eggTokensToHatch : disp.tokensToNext)
-        if disp.isEgg { toNextText = "부화까지 \(n)" }
-        else if disp.isFinalStage { toNextText = "졸업까지 \(n)" }
-        else { toNextText = "진화까지 \(n)" }
-
-        var provs: [(label: String, on: Bool)] = []
-        if u.claudeUsed { provs.append(("Claude Code", true)) }
-        if u.codexUsed { provs.append(("Codex", true)) }
-        if u.geminiUsed { provs.append(("Gemini", true)) }
-        if u.opencodeUsed { provs.append(("OpenCode", true)) }
-        if u.hermesUsed { provs.append(("Hermes", true)) }
-        let pillsHTML = provs.map { pill($0.label, bg: cPillOnBg, fg: cPillOnFg) }.joined(separator: " ")
-
-        var providerRows = ""
-        if u.claudeUsed { providerRows += providerRow("Claude Code", tokens: u.claudeToday, cost: u.claudeCost, showCost: true) }
-        if u.codexUsed { providerRows += providerRow("Codex", tokens: u.codexToday, cost: u.codexCost, showCost: false) }
-        if u.geminiUsed { providerRows += providerRow("Gemini", tokens: u.geminiToday, cost: u.geminiCost, showCost: true) }
-        if u.opencodeUsed { providerRows += providerRow("OpenCode", tokens: u.opencodeToday, cost: u.opencodeCost, showCost: true) }
-        if u.hermesUsed { providerRows += providerRow("Hermes Agent", tokens: u.hermesToday, cost: u.hermesCost, showCost: true) }
-
-        var claudeBreakdown = ""
-        if u.claudeUsed {
-            claudeBreakdown = """
-            <div style="font-size:11px;color:\(cTextDim);margin-top:2px;">
-              입력 \(TokenFormatter.compact(u.claudeIn))  ·  출력 \(TokenFormatter.compact(u.claudeOut))  ·  cache w \(TokenFormatter.compact(u.claudeCacheW))  ·  cache r \(TokenFormatter.compact(u.claudeCacheR))
-            </div>
-            """
-        }
-
-        var limitsBlock = ""
-        if u.claude5h != nil || u.claude7d != nil {
-            limitsBlock = """
-            <div style="height:1px;background:\(cDivider);margin:14px 0;"></div>
-            <div style="font-size:12px;color:\(cTextMuted);">공식 한도</div>
-            \(limitRow("5시간 세션", u.claude5h))
-            \(limitRow("주간", u.claude7d))
-            """
-        }
-
-        let html = """
-        <div style="background:\(cBg);border-radius:16px;padding:18px 20px;font-family:-apple-system,'Segoe UI',sans-serif;color:\(cText);max-width:420px;">
-          <div style="display:flex;gap:14px;align-items:flex-start;">
-            <div style="width:76px;height:76px;flex:0 0 76px;background:\(cCard);border-radius:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-              \(spriteImg)
-            </div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:17px;font-weight:700;color:\(cTextStrong);">\(disp.displayName)\(rarityBadge)</div>
-              <div style="font-size:12px;color:\(cTextMuted);margin-top:3px;">\(stageLine)</div>
-              <div style="margin-top:9px;">\(progressBar(disp.progress, color: cAccent))</div>
-              <div style="font-size:11px;color:\(cTextDim);margin-top:5px;">\(toNextText)</div>
-            </div>
-          </div>
-
-          <div style="height:1px;background:\(cDivider);margin:16px 0;"></div>
-
-          <div style="display:flex;justify-content:space-between;align-items:flex-end;">
-            <div>
-              <div style="font-size:12px;color:\(cTextDim);">오늘 토큰</div>
-              <div style="font-size:30px;font-weight:700;color:\(cText);margin-top:2px;">\(TokenFormatter.compact(u.todayTokens))</div>
-            </div>
-            <div style="font-size:15px;font-weight:700;color:\(cTextMuted);">\(TokenFormatter.cost(u.todayCost))</div>
-          </div>
-          <div style="font-size:12px;color:\(cTextDim);margin-top:8px;">
-            이번 주 <span style="color:\(cTextStrong);font-weight:700;">\(TokenFormatter.compact(u.weekTokens))</span> \(TokenFormatter.cost(u.weekCost))
-            &nbsp;&nbsp;&nbsp;이번 달 <span style="color:\(cTextStrong);font-weight:700;">\(TokenFormatter.compact(u.monthTokens))</span> \(TokenFormatter.cost(u.monthCost))
-          </div>
-
-          \(pillsHTML.isEmpty ? "" : "<div style=\"margin-top:14px;\">\(pillsHTML)</div><div style=\"margin-top:10px;\">\(providerRows)</div>\(claudeBreakdown)")
-          \(limitsBlock)
-
-          <div style="text-align:right;font-size:10px;color:\(cTextDim);margin-top:16px;">마지막 업데이트 \(fmt.string(from: Date()))</div>
-        </div>
-        """
-
-        let text = "# PokeTokenBar\n\n\(html)\n"
-        try? text.write(to: folder.appendingPathComponent("PokeTokenBar.md"), atomically: true, encoding: .utf8)
-
-        // The old sibling sprite file is now superseded by the inlined data URI above — clean it up
-        // if a previous version left one behind so the vault doesn't accumulate a stale orphan.
-        let staleSprite = folder.appendingPathComponent("PokeTokenBar-sprite.png")
-        if FileManager.default.fileExists(atPath: staleSprite.path) {
-            try? FileManager.default.removeItem(at: staleSprite)
-        }
+    init(_ s: WindowsWebState, now: Date) {
+        updated = now.timeIntervalSince1970.rounded(); spriteDir = SpriteStore.dir.path
+        lang = s.lang; name = s.name; stage = s.stage; next = s.next; rarity = s.rarity
+        egg = s.egg; shiny = s.shiny; progress = s.progress; sprite = s.sprite
+        evo = s.evo; usage = s.usage; providers = s.provs
+    }
+    static func write(_ s: WindowsWebState) {
+        let f = WindowsWebPopup.dataDir.appendingPathComponent("status.json")
+        try? JSONEncoder().encode(WindowsStatusFile(s, now: Date())).write(to: f, options: .atomic)
     }
 }
 #endif

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>PokeTokenBar</title>
+<style>
+@font-face{font-family:Title;src:url(title.woff2)}
+@font-face{font-family:Body;font-weight:45 920;src:url(body.woff2)}
+:root{--ground:#14231d;--panel:#1e332a;--deep:#0b1511;--line:#365244;--text:#f3f4e2;--mute:#a5bbab;--faint:#7d9487;
+--gold:#f4c552;--blue:#74b9f2;--green:#84d48b;--legendary:var(--gold);--rare:var(--blue);--uncommon:var(--green);--common:#c4bfae}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--ground);color:var(--text);font:15px/24px Body,"Malgun Gothic","Yu Gothic UI",sans-serif;display:flex;flex-direction:column;overflow:hidden;user-select:none;cursor:default}
+img{display:block;image-rendering:pixelated}
+button{all:unset;box-sizing:border-box;cursor:pointer;text-align:center}
+:focus-visible{outline:2px solid var(--gold)!important;outline-offset:-3px}
+b{font-weight:650}
+.s{font-size:13px;line-height:20px;font-weight:500}
+.mute{color:var(--mute)}.num{font-variant-numeric:tabular-nums}
+.t{font-size:18px;font-weight:750}
+/* Dot font: only where it is drawn at 3+ device px per dot, or Hangul counters clog. Own layer = no colour fringe. */
+.px{font-family:Title,Body,"Yu Gothic UI",sans-serif;font-weight:400;will-change:transform}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+/* Pokédex shell: S.shell picks the case and the screen's palette. The window itself is cut to the
+   same outline (WindowsWebPopup.outline). */
+#screen{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;background:var(--ground)}
+#lid,#case{display:none}
+.red{--case:#c12a30;--ground:#17181c;--panel:#24262c;--deep:#0b0c0f;--line:#3c3f48;--mute:#adb1bc;--faint:#7f8490;--key:#f7dcd8;--on:#0d2236;--cap:#8e1b24;--capon:#5fb0f0}
+.black{--case:#33363f;--ground:#1b1618;--panel:#2a2225;--deep:#0e0a0b;--line:#463a3e;--mute:#b9acb0;--faint:#8d7f84;--key:#c9ccd4;--on:#fff;--cap:#1f2128;--capon:#cc3338}
+.shell{background:var(--case)}
+.shell #case{display:block;position:fixed;left:0;top:0;z-index:-1;image-rendering:pixelated}
+.shell #lid{display:block;height:68px;flex:none}
+.shell #screen{margin:0 12px;border:6px solid transparent;background-clip:padding-box}
+.shell nav{order:2;grid-template-columns:84px repeat(4,86px);gap:6px;margin:12px;background:none}
+.shell nav button,.shell #nkeys button{height:42px;line-height:34px;background:none;color:var(--key);font-weight:600}
+.shell nav button:hover,.shell #nkeys button:hover{color:#fff}
+.shell #nkeys button:first-child,.shell #nkeys button:first-child:hover{color:var(--on);font-weight:700}
+.shell #nkeys button{padding:0}.shell #nkeys button:active{line-height:38px}.shell #nkeys button:disabled{opacity:.45}
+.nogl #nkeys button{background:var(--cap)}.nogl #nkeys button:first-child{background:var(--capon)}
+.shell nav button[aria-selected=true]{background:none;color:var(--on);line-height:38px;font-weight:700}
+.shell nav button:focus-visible{outline-offset:2px}
+.nogl nav button{background:var(--cap)}.nogl nav button[aria-selected=true]{background:var(--capon)}
+/* Skin swatches: the colour is the label; the name is in the tooltip and for screen readers. */
+.skins{display:flex;gap:12px;padding:4px}
+.skins button{width:28px;height:28px;background:var(--c);box-shadow:inset 0 0 0 2px #ffffff38}
+.skins button:hover{box-shadow:inset 0 0 0 2px #ffffff90}
+.skins button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--text)}
+nav{display:grid;grid-template-columns:repeat(5,1fr);flex:none;background:var(--deep)}
+nav button{height:44px;line-height:44px;color:var(--mute)}
+nav button:hover{color:var(--text)}
+nav button[aria-selected=true]{background:var(--ground);color:var(--text);font-weight:650}
+.btn{padding:0 16px;height:36px;line-height:36px;background:var(--gold);color:#241b05;font-weight:650;flex:none}
+.btn:hover{background:#ffd97a}.btn:active{background:#d9a93a}
+.btn:disabled{background:var(--line);color:var(--mute);cursor:default}
+.btn.quiet{background:none;color:var(--text)}.btn.quiet:hover{background:var(--line)}
+/* Update news wears the same cream plate as the companion's status box. */
+#update{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 20px;background:#f6f3dc;color:#26352d;border-bottom:2px solid #26352d;flex:none}
+#update div{flex:1;min-width:0}#update .s{color:#4c5f54;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
+#update .quiet{color:#26352d;padding:0 10px}#update .quiet:hover{background:#e3dfc2}
+/* With the news strip on top, the meadow gives up its height so Home still fits. */
+#update:not([hidden])~#v0 .scene{height:calc(var(--scene,240px) - 24px)}#update:not([hidden])~#v0 .status{top:12px}
+#nkeys{display:none}
+.notice nav,.notice #update,.notice .view,.notice #busy{display:none}
+.notice #nkeys{display:flex;justify-content:flex-end;gap:4px;padding:8px;flex:none;order:2}
+.notice .scene{flex:1;height:auto;background-position:-40px 100%}.notice .scene>i{background-position:-40px 100%}
+.notice .scene>img{left:64px}
+.news{position:absolute;left:132px;right:12px;top:12px;bottom:12px;background:#f6f3dc;color:#26352d;border:2px solid #26352d;padding:0 14px;display:flex;flex-direction:column;justify-content:center}
+.news .s{color:#4c5f54;line-height:19px}.news .px{font-size:var(--name);line-height:26px;margin:4px 0 9px}.news p:empty{display:none}
+.news p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+.notice.shell #nkeys{display:grid;grid-template-columns:222px 128px;gap:6px;padding:0;margin:12px}[hidden]{display:none!important}
+#busy{position:absolute;inset:0;z-index:9;background:var(--ground)}#busy .say{padding:32px 24px;text-align:center;display:grid;gap:8px}#busy .scene>img{left:50%}
+#busy .scene{height:240px;background-position:116px 100%;background-repeat:repeat-x}#busy .scene>i{background-position:116px 100%}
+.view{flex:1;min-height:0;display:none;flex-direction:column}.view.on{display:flex}
+.scroll{flex:1;min-height:0;overflow-y:auto;}
+.scroll::-webkit-scrollbar{width:6px}.scroll::-webkit-scrollbar-thumb{background:var(--line)}
+#v1 .scroll,#v2 .scroll,#v3 .scroll,#v4 .scroll{scrollbar-gutter:stable}
+.bar{height:12px;border:2px solid var(--deep);background:var(--deep)}
+.bar i{display:block;height:100%}
+.scene{position:relative;height:var(--scene,240px);background:url(scene.png) 0 100%/440px 240px;image-rendering:pixelated}
+.scene>i{position:absolute;inset:0;background-position:0 100%;background-size:440px 240px;image-rendering:pixelated}
+.scene>img{position:absolute;left:104px;bottom:30px;transform:translateX(-50%)}
+.scene>img.egg{transform:translate(-50%,64px)}
+.status{position:absolute;right:16px;top:var(--plate,28px);width:212px;background:#f6f3dc;color:#26352d;border:2px solid #26352d;padding:8px 12px 10px}
+.status .px{font-size:var(--name);line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.status .px.long{font-size:var(--long)}
+.status .s{color:#4c5f54;white-space:nowrap}
+.status .bar{height:10px;border-color:#26352d;background:#26352d;margin:6px 0 2px}
+/* What the bar is filling towards: the next form's silhouette stands on its right end. */
+.goal{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+.next{display:flex;align-items:flex-end;gap:4px;margin-bottom:3px}
+.next img{max-width:56px;max-height:40px;object-fit:contain}.next .sil{filter:brightness(0);opacity:.42}
+.body{padding:18px 20px 12px}
+.big{font-size:var(--big);line-height:40px}
+.prov{border-top:2px solid var(--line);margin-top:18px;padding-top:14px;color:var(--mute)}
+.prov b{font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.pills button,.seg button{padding:0 12px;height:32px;line-height:32px;background:var(--panel);color:var(--mute);font-size:13px;font-weight:600}
+.pills button:hover,.seg button:hover{color:var(--text)}
+.pills [aria-pressed=true],.seg [aria-pressed=true]{background:var(--line);color:var(--text)}
+.types{display:flex;justify-content:space-between}
+.limits{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.limit{background:var(--panel);padding:14px 14px 12px}
+.limit .left{display:flex;align-items:baseline;gap:6px;margin:4px 0 6px;color:var(--c)}
+.limit .px{font-size:var(--big);line-height:40px}
+.head{padding:14px 14px 12px;border-bottom:2px solid var(--line);flex:none}.head .bar{margin-top:8px}
+.pad{padding:0 8px 16px 14px}
+.sec h3{position:sticky;top:0;z-index:1;background:var(--ground);color:var(--c);display:flex;justify-content:space-between;padding:14px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.card{background:var(--panel);border:2px solid var(--c);text-align:center}
+.pic{height:112px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;overflow:hidden;background:color-mix(in srgb,var(--c) 26%,var(--ground))}
+.card p{padding:5px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card time{display:block;padding-bottom:5px;min-height:25px}
+.slot{border:2px dashed var(--line);display:grid;place-items:center;min-height:72px;color:var(--faint)}
+.item{display:grid;grid-template-columns:64px 1fr;gap:4px 14px;padding:16px 0;border-bottom:2px solid var(--line)}
+.item:last-of-type{border:0}
+.ico{grid-row:span 2;width:64px;height:64px;background:var(--panel);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ico img{flex:none}.ico img.emoji{width:40px;image-rendering:auto}
+.item .foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.wallet{padding:14px 20px;background:var(--panel);flex:none}
+.set{padding:0 14px 20px 20px}.set>.note{padding-top:14px}.set h3{padding:18px 0 6px;color:var(--gold)}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+.seg{display:flex;gap:2px}
+.sw{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;text-align:left}
+.sw i{width:44px;height:24px;background:var(--deep);border:2px solid var(--line);padding:2px;flex:none}
+.sw i::after{content:"";display:block;width:16px;height:16px;background:var(--faint)}
+.sw[aria-checked=true] i{background:#2f6b4c;border-color:var(--green)}
+.sw[aria-checked=true] i::after{background:var(--text);margin-left:20px}
+.sl{display:grid;grid-template-columns:56px 1fr 72px;align-items:center;gap:8px;min-height:40px}
+.sl output{text-align:right}
+input[type=range]{appearance:none;background:none;width:100%;height:24px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;background:var(--deep)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:20px;margin-top:-6px;background:var(--gold)}
+.empty{padding:120px 24px;text-align:center;white-space:pre-line;color:var(--mute)}
+</style></head><body>
+<canvas id="case" aria-hidden="true"></canvas>
+<div id="lid"></div>
+<nav role="tablist"></nav>
+<div id="screen">
+<div id="update" hidden><div><b></b><div class="s"></div></div><button class="btn" data-a="30"></button><button class="btn quiet" data-a="31"></button></div>
+<main class="view" id="v0"><div class="scroll"><div id="h0"></div><div id="h1"></div></div></main>
+<main class="view" id="v1"><div class="wallet"></div><div class="scroll"></div></main>
+<main class="view" id="v2"><div class="scroll"></div></main>
+<main class="view" id="v3"><div class="head"></div><div class="scroll"></div></main>
+<main class="view" id="v4"><div class="scroll"></div></main>
+<div id="busy" hidden></div>
+</div>
+<div id="nkeys"></div>
+<script src="case.js"></script>
+<script>
+const T={
+ko:{tabs:['홈','상점','가방','도감','설정'],legendary:'전설',rare:'희귀',uncommon:'고급',common:'일반',today:'오늘 토큰',week:'이번 주',month:'이번 달',in:'입력',out:'출력',h5:'5시간 한도',d7:'주간 한도',left:'남음',rst:(d,h,m)=>(d?`${d}일 ${h}시간`:h?`${h}시간 ${m}분`:`${m}분`)+' 뒤 초기화',due:'곧 초기화',nolim:'아직 못 불러왔어요',dex:'도감',lines:'계열',n:n=>n+'마리',
+ none:'아직 잡은 포켓몬이 없어요.\n최종 진화까지 키우면 도감에 등록돼요.',charm:'이로치 부적 보유 중. 부화할 때 이로치 확률이 올라가요.',nocharm:'5시간·주간 한도를 채우면 이상한 사탕을 받아요.',
+ general:'일반',look:'스킨',looks:['심플','빨강','검정'],lang:'언어',interval:'새로고침',auto:'로그인 시 자동 시작',tip:'트레이 툴팁에 표시',tok:'오늘 토큰',cost:'오늘 비용 ($)',lim:'남은 한도 %',tipnote:'전부 끄면 캐릭터만 보여요',noti:'알림',la:'한도 알림',warn:'경고',crit:'임박',pl:n=>n+'% 남음',ev:'포켓몬 소식',evsub:'부화, 진화, 졸업',ver:'버전',man:'수동',min:'분',
+ upd:'새 버전',fresh:'새 버전이 나왔어요',get:'받기',later:'나중에',busy:'업데이트 중',busy2:'다 받으면 앱이 다시 켜져요'},
+en:{tabs:['Home','Shop','Bag','Dex','Settings'],legendary:'Legendary',rare:'Rare',uncommon:'Uncommon',common:'Common',today:"Today's tokens",week:'Week',month:'Month',in:'in',out:'out',h5:'5-hour limit',d7:'Weekly limit',left:'left',rst:(d,h,m)=>'Resets in '+(d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`),due:'Resetting soon',nolim:'Not loaded yet',dex:'Collection',lines:'lines',n:n=>n,
+ none:'No Pokémon caught yet.\nRaise one to its final form to add it here.',charm:'Shiny Charm owned. Better shiny odds on every hatch.',nocharm:'Fill your 5-hour or weekly limit to earn Rare Candy.',
+ general:'General',look:'Skin',looks:['Simple','Red','Black'],lang:'Language',interval:'Refresh',auto:'Launch at login',tip:'Show in tray tooltip',tok:"Today's tokens",cost:"Today's cost ($)",lim:'Limit left %',tipnote:'All off shows the character only',noti:'Notifications',la:'Limit alerts',warn:'Warning',crit:'Critical',pl:n=>n+'% left',ev:'Pokémon events',evsub:'Hatch, evolve, graduate',ver:'Version',man:'Manual',min:'m',
+ upd:'Version',fresh:'A new version is out',get:'Get',later:'Later',busy:'Updating',busy2:'The app restarts when it is done'},
+ja:{tabs:['ホーム','ショップ','バッグ','図鑑','設定'],legendary:'伝説',rare:'レア',uncommon:'アンコモン',common:'ノーマル',today:'今日のトークン',week:'今週',month:'今月',in:'入力',out:'出力',h5:'5時間の上限',d7:'週間の上限',left:'残り',rst:(d,h,m)=>(d?`${d}日${h}時間`:h?`${h}時間${m}分`:`${m}分`)+'後にリセット',due:'まもなくリセット',nolim:'まだ取得できていません',dex:'図鑑',lines:'系統',n:n=>n+'匹',
+ none:'まだ捕まえたポケモンがいません。\n最終進化まで育てると図鑑に登録されます。',charm:'ひかるおまもり所持中。色違い確率アップ。',nocharm:'5時間・週間リミットを埋めるとアメ獲得。',
+ general:'一般',look:'スキン',looks:['シンプル','赤','黒'],lang:'言語',interval:'更新間隔',auto:'ログイン時に起動',tip:'トレイのツールチップに表示',tok:'本日のトークン',cost:'本日のコスト($)',lim:'残り上限 %',tipnote:'全部オフでキャラのみ',noti:'通知',la:'上限アラート',warn:'警告',crit:'切迫',pl:n=>'残り'+n+'%',ev:'ポケモンのお知らせ',evsub:'孵化、進化、卒業',ver:'バージョン',man:'手動',min:'分',
+ upd:'新バージョン',fresh:'新バージョンが出ました',get:'取得',later:'後で',busy:'更新中',busy2:'完了するとアプリが再起動します'}};
+const $=s=>document.querySelector(s),host=window.chrome?.webview;
+const send=(a,v)=>host?.postMessage(v===undefined?{a}:{a,v});
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S,tab=0,prov=0;
+// Sprites are drawn at whole device pixels per art pixel; data-k is the wanted css scale, data-w/h the box.
+const spr=(f,k,w,h,alt='')=>f?`<img src="https://sprites.example/${encodeURIComponent(f)}" data-k="${k}" data-w="${w}" data-h="${h}" alt="${e(alt)}" style="visibility:hidden">`:'';
+function fit(i){const d=devicePixelRatio,W=i.naturalWidth,H=i.naturalHeight;if(!W||!i.dataset.k)return;
+ let n=Math.max(1,Math.floor(i.dataset.k*d+.01));while(n>1&&(W*n/d>+i.dataset.w||H*n/d>+i.dataset.h))n--;
+ i.width=0;i.style.width=W*n/d+'px';i.style.height=H*n/d+'px';i.style.visibility=''}
+document.addEventListener('load',ev=>{if(ev.target.tagName==='IMG')fit(ev.target)},true);
+document.addEventListener('error',ev=>{if(ev.target.tagName==='IMG')ev.target.remove()},true);
+// Dot-font sizes: whole device pixels per dot (the font's grid is 12 dots tall).
+function dots(){const d=devicePixelRatio;for(const[k,v]of[['name',24],['long',16],['big',32]])document.documentElement.style.setProperty('--'+k,Math.max(1,Math.round(v/12*d-.01))*12/d+'px')}
+dots();addEventListener('resize',()=>{dots();document.querySelectorAll('img[data-k]').forEach(fit)});
+const shrink=()=>{const n=$('.status .px');if(n){n.classList.remove('long');n.classList.toggle('long',n.scrollWidth>n.clientWidth)}};
+const bar=(p,c)=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p))}%;background:${c}"></i></div>`;
+const hp=left=>left<=10?'#ff8272':left<=30?'#f4c552':'#6fd07a';
+const until=(t,r)=>{if(!r)return'';const m=Math.ceil((r*1000-Date.now())/6e4);return m<=0?t.due:t.rst(Math.floor(m/1440),Math.floor(m%1440/60),m%60)};
+// Drawn like an HP bar: full means untouched, and it drains as the limit is used.
+const limit=(t,n,l)=>`<div class="limit" style="--c:${l?hp(l.left):'var(--mute)'}"><div>${n}</div><div class="left"><span class="px">${l?l.left+'%':'–'}</span>${l?`<b>${t.left}</b>`:''}</div>${bar(l?l.left:0,'var(--c)')}<div class="s mute num" style="margin-top:6px;min-height:20px">${l?until(t,l.reset):t.nolim}</div></div>`;
+// The last form has no silhouette; its bar fills towards the Pokédex entry.
+const DEX='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAaCAYAAACtv5zzAAAA+ElEQVR42mNgoDFghDHURCT+E6vp1psXjMSqZYEZvkhGgmhXxTEw/CfWEhZkjsaBXVgV3XBwwxCD+ZiQRSzoAp/YRBmCpp2H8/ekyGBogvk27skLnEELsxjDAmTDCQFswXruzRcGBgYGhgkiEv9vvXnByESsYRp9PAwMDAwMyxZ5kJSKmGidTDGCCFuYMzAwMNwogng9Km4H+RZgSy1U80Hckxe0DSJSMho+AE9FP74MUCTjy9G4AL64Y8ElYeLgR5ThZw5sIt0HMOBV1YbC39ZWRXIQDUwcUOJiuvtg4IKIUOqgyAJqlkn0CyJYGTLkIpmsdhEpbScAJEFL6xRuObAAAAAASUVORK5CYII=';
+// The meadow follows the office day: dusk is the last hour of work (18:00, Wed and Fri 17:00). Each
+// change fades over ten minutes. Same table in WindowsObsidianExport.sceneLook and the herdr card.
+function look(d){const m=d.getHours()*60+d.getMinutes(),end=[3,5].includes(d.getDay())?1020:1080,B=[360,end-180,end-60,end],n=B.filter(b=>m>=b-5).length;
+ return{n,k:n?Math.min(1,(m-B[n-1]+5)/10):1}}
+function sky(d){const F=['-night','','-afternoon','-dusk','-night'],{n,k}=look(d),bg=i=>`background-image:url(scene${F[i]}.png)`;
+ return k<1?`style="${bg(n-1)}"><i style="${bg(n)};opacity:${k}"></i>`:`style="${bg(n)}">`}
+const put=(q,h)=>{const n=$(q);if(n._h!==h){n._h=h;n.innerHTML=h}};
+function home(t){const u=S.usage;
+ const f=S.evo.filter(x=>x.kind==='future'),next=!f.length&&S.evo.length?`<div class="next"><img src="${DEX}" data-k="1.34" data-w="60" data-h="46" alt="${t.dex}"></div>`:f.length?`<div class="next">${spr(f[0].src,.67,60,46).replace('<img','<img class="sil"')}${f.length>1?`<span class="s">+${f.length-1}</span>`:''}</div>`:'';
+ const P=S.provs,p=P.find(x=>x.id===prov)||P[0],c=P.find(x=>x.parts);
+ return [`<div class="scene" ${sky(new Date())}${spr(S.sprite,2,216,S.egg?196:sceneH-44,S.name).replace('<img',S.egg?'<img class="egg"':'<img')}<div class="status"><div class="row"><span class="px">${S.shiny?'★ ':''}${e(S.name)}</span><span class="s">${S.rarity?t[S.rarity]:''}</span></div>
+ <div class="goal"><div class="s num"><div>${e(S.stage)}</div><div>${e(S.next)}</div></div>${next}</div>${bar(S.progress*100,'#3f9be0')}</div></div>`,
+ `<div class="body"><div class="mute s">${t.today}</div><div class="row"><span class="px big">${u.today}</span><b class="num">${u.cost}</b></div>
+ `+(c?`<div class="limits">${limit(t,t.h5,c.h5)+limit(t,t.d7,c.d7)}</div>`:'')+
+ `<div class="prov s"><div class="row num"><span>${t.week} ${u.week} ${u.weekCost}</span><span>${t.month} ${u.month} ${u.monthCost}</span></div></div>`+
+ (p?`<div class="prov s" style="border:0;margin:0;padding-top:8px">${P.length>1?`<div class="pills">${P.map(x=>`<button data-prov="${x.id}" aria-pressed="${x===p}">${x.name}</button>`).join('')}</div>`:''}
+ <div class="row"><b>${p.name}</b><span class="num">${p.tokens}${P.length>1?' '+p.cost:''}</span></div>${p.parts?`<div class="types s mute num"><span>${t.in} ${p.parts[0]}</span><span>${t.out} ${p.parts[1]}</span><span>cache w ${p.parts[2]}</span><span>cache r ${p.parts[3]}</span></div>`:''}</div>`:'')+'</div>']}
+const items=L=>L.map(x=>`<div class="item"><div class="ico">${x.emoji?`<img class="emoji" src="https://sprites.example/${x.icon}" alt="">`:spr(x.icon,1.34,200,200)}</div>
+ <div><div class="row"><b>${e(x.name)}</b><span class="s mute">${e(x.owned)}</span></div><div class="s mute">${e(x.desc)}</div></div>
+ <div class="foot"><span class="num">${e(x.price)}</span><button class="btn" data-a="${x.action}" ${x.enabled?'':'disabled'}>${e(x.button)}</button></div></div>`).join('');
+const sec=(k,t)=>{const L=S.dex.filter(x=>x.rarity===k),n=L.length?(3-L.length%3)%3:3;
+ return `<section class="sec" style="--c:var(--${k})"><h3 class="t"><span>${t[k]}</span><span>${t.n(L.length)}</span></h3><div class="grid">`+
+ L.map(x=>`<article class="card"><div class="pic">${spr(x.src,1.34,128,104,x.name)}</div><p>${x.shiny?'★ ':''}${e(x.name)}</p><time class="s mute num">${x.date}</time></article>`).join('')+'<div class="slot" aria-hidden="true">?</div>'.repeat(n)+'</div></section>'};
+const sw=(l,on,a,sub)=>`<button class="sw" role="switch" aria-checked="${on}" data-a="${a}"><span>${l}${sub?`<br><span class="s mute">${sub}</span>`:''}</span><i></i></button>`;
+const seg=(L,cur)=>`<div class="seg">${L.map(([n,v,a])=>`<button data-a="${a}" aria-pressed="${v===cur}">${n}</button>`).join('')}</div>`;
+// Thresholds are stored as percent used; the slider shows and moves what is left.
+const sl=(l,v,lo,hi,a)=>`<label class="sl"><span>${l}</span><input type="range" min="${100-hi}" max="${100-lo}" step="5" value="${100-v}" data-r="${a}"><output class="num">${T[S.lang].pl(100-v)}</output></label>`;
+function settings(t){const s=S.settings;return `<div class="set"><h3 class="t">${t.general}</h3>
+ <div class="opt"><span>${t.look}</span><div class="skins" role="group" aria-label="${t.look}">${[1,2,0].map(i=>[t.looks[i],i]).map(([n,i])=>`<button data-a="${80+i}" aria-pressed="${S.shell===i}" aria-label="${n}" title="${n}" style="--c:${['#2f6b4c','#c12a30','#33363f'][i]}"></button>`).join('')}</div></div>
+ <div class="opt"><span>${t.lang}</span>${seg([['한국어','ko',11],['English','en',10],['日本語','ja',12]],S.lang)}</div>
+ <div class="opt"><span>${t.interval}</span>${seg([0,60,120,300,900].map((v,i)=>[v?v/60+t.min:t.man,v,70+i]),s.interval)}</div>
+ ${sw(t.auto,s.autostart,53)}<h3 class="t">${t.tip}</h3>${sw(t.tok,s.tipTokens,55)}${sw(t.cost,s.tipCost,56)}${sw(t.lim,s.tipLimit,57)}<div class="s mute">${t.tipnote}</div>
+ <h3 class="t">${t.noti}</h3>${sw(t.la,s.limitAlerts,54)}${s.limitAlerts?sl(t.warn,s.warn,50,95,50)+sl(t.crit,s.crit,80,100,51):''}${sw(t.ev,s.events,13,t.evsub)}
+ <h3 class="t">${t.ver}</h3><div class="num mute">${s.version}${S.update?' → '+e(S.update):''}</div></div>`}
+const mon=(w,h)=>spr(S.sprite,2,w,h,S.name).replace('<img',S.egg?'<img class="egg"':'<img');
+const NEWS=location.hash==='#notice';
+// On a short screen the meadow gives up height (down to 160) before Home has to scroll.
+let sceneH=240;
+function shell(){if(!NEWS){sceneH=Math.max(160,Math.min(240,240-((S.shell?784:680)-innerHeight)));const r=document.documentElement.style;r.setProperty('--scene',sceneH+'px');r.setProperty('--plate',(sceneH<230?12:28)+'px')}
+ const s=['','red','black'][S.shell]||'';if(!s){document.body.className=NEWS?'notice':'';return}
+ const c=S.provs.find(x=>x.parts),L=[c?.h5?.left,c?.d7?.left].filter(x=>x!=null),m=Math.min(...L);
+ // The lamp shows the tighter limit, in the same colours as the bars.
+ const ok=Case.set({look:s,sel:NEWS?0:tab,press:NEWS?0:1,lamp:NEWS?(S.updating?1:2):!L.length?-1:m<=10?0:m<=30?1:2});document.body.className='shell '+s+(NEWS?' notice':'')+(ok?'':' nogl')}
+for(const[k,f]of[['mouseover',b=>+b.dataset.tab],['mouseout',()=>-1]])document.querySelector('nav').addEventListener(k,ev=>{const b=ev.target.closest('button');if(b&&S?.shell)Case.set({hov:f(b)})});
+addEventListener('resize',()=>{if(S)shell()});
+// The corner notice: the companion with the news. It leaves after ten seconds unless hovered or updating.
+let bye,over=false,shown=false;
+const linger=()=>{clearTimeout(bye);if(!over&&!S?.updating)bye=setTimeout(()=>send(32),10000)};
+function news(t){
+ put('#screen',`<div class="scene" ${sky(new Date())}${mon(112,100)}<div class="news" role="status"><div class="s">${S.updating?t.busy:t.fresh}</div><div class="px">${e(S.update)}</div><p class="s">${S.updating?t.busy2:e(S.notes)}</p></div></div>`);
+ put('#nkeys',`<button class="btn" data-a="30" ${S.updating?'disabled':''}>${t.get}</button><button class="btn quiet" data-a="31" ${S.updating?'disabled':''}>${t.later}</button>`);
+ if(S.updating&&!news.busy){news.busy=setInterval(Case.shine,1300);clearTimeout(bye)}
+ if(shown)return;shown=true;const i=$('.scene>img');
+ // Ask for the window only once everything is painted.
+ Promise.all([document.fonts.load('24px Title','1.0'),document.fonts.load('13px Body','가'),i&&!i.complete?new Promise(r=>{i.addEventListener('load',r);i.addEventListener('error',r);setTimeout(r,2000)}):0])
+  .finally(()=>setTimeout(()=>{send(33);Case.shine();linger()},120))}
+if(NEWS){document.addEventListener('mouseenter',()=>{over=true;clearTimeout(bye)});document.addEventListener('mouseleave',()=>{over=false;linger()});
+ for(const[k,p]of[['pointerdown',1],['pointerup',0],['pointerleave',0]])$('#nkeys').addEventListener(k,ev=>{const b=ev.target.closest?.('button');if(S?.shell)Case.set({press:p&&b?.dataset.a==='30'&&!b.disabled?1:0})})}
+function render(){shell();const t=T[S.lang]||T.en;document.documentElement.lang=S.lang;
+ if(NEWS){news(t);return}
+ put('nav',t.tabs.map((n,i)=>`<button role="tab" data-tab="${i}">${n}</button>`).join(''));
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-selected',i===tab));
+ document.querySelectorAll('.view').forEach((v,i)=>v.classList.toggle('on',i===tab));
+ $('#update').hidden=!S.update;if(S.update){$('#update b').textContent=t.upd+' '+S.update;$('#update .s').textContent=S.notes;const[g,l]=document.querySelectorAll('#update button');g.textContent=t.get;l.textContent=t.later}
+ $('#busy').hidden=!S.updating;if(S.updating)put('#busy',`<div class="scene" ${sky(new Date())}${mon(216,196)}</div><div class="say"><div class="t">${t.busy}</div><div class="mute">${t.busy2}</div></div>`);
+ if(tab===0){home(t).forEach((h,i)=>put('#h'+i,h));shrink()}
+ if(tab===1){put('#v1 .wallet',`<div class="mute s">${e(S.wallet.label)}</div><div class="px big">${S.wallet.amount}</div><div class="s mute">${e(S.wallet.hint)}</div>`);put('#v1 .scroll',`<div class="set">${items(S.shop)}</div>`)}
+ if(tab===2)put('#v2 .scroll',`<div class="set">${items(S.bag)}<p class="note s mute">${S.charm?t.charm:t.nocharm}</p></div>`);
+ if(tab===3){const tot=S.dexTotal;put('#v3 .head',`<div class="row"><span class="t">${t.dex}</span><span class="num">${tot?`${S.dexLines} / ${tot} ${t.lines}`:t.n(S.dex.length)}</span></div>${tot?bar(S.dexLines/tot*100,'var(--gold)'):''}`);
+  put('#v3 .scroll',S.dex.length?`<div class="pad">${['legendary','rare','uncommon','common'].map(k=>sec(k,t)).join('')}</div>`:`<div class="empty">${t.none}</div>`)}
+ if(tab===4)put('#v4 .scroll',settings(t))}
+addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.tab){tab=+b.dataset.tab;$(`#v${tab} .scroll`).scrollTop=0;render()}
+ else if(b.dataset.prov){prov=+b.dataset.prov;render()}
+ else if(b.dataset.a)send(+b.dataset.a)});
+addEventListener('input',ev=>{if(ev.target.dataset.r)ev.target.nextElementSibling.textContent=T[S.lang].pl(ev.target.value)});
+addEventListener('change',ev=>{if(ev.target.dataset.r)send(+ev.target.dataset.r,100-ev.target.value)});
+host?.addEventListener('message',ev=>{if(ev.data.home){tab=0;if(S)render();Case.shine();return}const first=!S;S=ev.data;render();if(first)Case.shine()});
+document.fonts.ready.then(shrink);
+setInterval(()=>{if(S&&tab===0&&!document.hidden)render()},20000);
+send(0);
+</script></body></html>
