@@ -30,7 +30,7 @@
 
 ## 이렇게 자랍니다
 
-<img src="assets/windows/grow-ko.png" width="100%" alt="알에서 파이리, 리자드, 리자몽을 거쳐 도감에 등록되는 과정">
+<img src="assets/windows/grow-ko.gif" width="100%" alt="알에서 파이리, 리자드, 리자몽을 거쳐 도감에 등록되는 과정">
 
 - **평소처럼 코딩하면 됩니다.** Claude Code, Codex, Gemini CLI, OpenCode, Hermes Agent가 PC에 남긴 기록을 앱이 읽어요.
 - **1~5세대 포켓몬이 나옵니다.** 희귀할수록 보기 어렵고, 64번에 한 번꼴로 이로치가 태어나요.

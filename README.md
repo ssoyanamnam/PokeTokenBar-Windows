@@ -30,7 +30,7 @@ My teammates had fun browsing the Pokédex to see what was in there. Now I'm put
 
 ## How it grows
 
-<img src="assets/windows/grow-en.png" width="100%" alt="From an egg to Charmander, Charmeleon and Charizard, then into the Pokédex">
+<img src="assets/windows/grow-en.gif" width="100%" alt="From an egg to Charmander, Charmeleon and Charizard, then into the Pokédex">
 
 - **Just code as usual.** The app reads the logs that Claude Code, Codex, Gemini CLI, OpenCode and Hermes Agent already leave on your PC.
 - **You get Pokémon from Gen 1 to 5.** The rarer ones are harder to come by, and about one in 64 is shiny.
