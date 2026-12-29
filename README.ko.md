@@ -1,166 +1,201 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="PokeTokenBar 아이콘">
+<img src="assets/windows/banner-ko.png" width="100%" alt="PokeTokenBar for Windows: AI 코딩에 쓴 토큰으로 포켓몬을 키우는 윈도우 트레이 앱">
 
-# PokeTokenBar
+# PokeTokenBar for Windows
 
-**당신의 AI 코딩 토큰을 포켓몬으로 — 메뉴바에서.**
-
-[![Release](https://img.shields.io/github/v/release/chattymin/PokeTokenBar?color=444d56&label=release)](https://github.com/chattymin/PokeTokenBar/releases)
-[![macOS](https://img.shields.io/badge/macOS-14%2B-0969da)](https://www.apple.com/macos/)
-[![Swift](https://img.shields.io/badge/Swift-6-f05138)](https://swift.org)
-[![Homebrew](https://img.shields.io/badge/Homebrew-cask-8957e5)](#homebrew)
+[![Release](https://img.shields.io/github/v/release/ssoya-nomnom/PokeTokenBar-Windows?color=c12a30&label=release)](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-10%2B-0078d4)](#설치)
 [![License](https://img.shields.io/badge/license-MIT-3fb950)](LICENSE)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%99%A5-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/chattymin)
 
-[English](README.md) · **한국어** · [日本語](README.ja.md)
+<a href="https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest"><img src="assets/windows/download-ko.png" height="56" alt="윈도우용 다운로드"></a>
+
+[화면](#화면) · [옵시디언·herdr](#옵시디언과-herdr에서도-보입니다) · [설치](#설치) · [출처](#출처) · [English](README.md)
 
 </div>
 
-PokeTokenBar는 당신이 이미 태우고 있는 AI 코딩 토큰(Claude Code · Codex · Gemini CLI · OpenCode · Hermes Agent)을 macOS 메뉴바 속 자라나는 **포켓몬 companion**으로 바꿔줍니다. 토큰을 쓰면 알이 부화하고, 실제 진화 라인을 따라 진화하며, 최종 진화 후 도감에 졸업하고, 다시 새 알이 시작됩니다. companion 아래에는 정확한 사용량 트래커가 있습니다 — 오늘의 사용량·비용, 공식 5시간/주간 한도를 로컬 로그에서 직접 읽습니다.
+> 원작은 [chattymin/PokeTokenBar](https://github.com/chattymin/PokeTokenBar)(macOS)입니다. 이 저장소는 그 앱의 비공식 윈도우 버전이에요. 자세한 내용은 [출처](#출처)에 적어 뒀습니다.
 
-> 토큰 사용량은 로컬 Claude Code·Codex·Gemini CLI·OpenCode·Hermes Agent 데이터에서 직접 읽습니다(`totalTokens` = input + output + cache, 로컬 날짜) — 외부 CLI 불필요. 비공식·비상업 포켓몬 팬 프로젝트 — [라이선스 & 면책](#라이선스--면책) 참고.
+## 맥이 없어서 시작했습니다
 
-## 왜
+Claude Code를 쓰다 보면 토큰을 얼마나 썼는지, 한도가 얼마나 남았는지 자꾸 궁금해집니다.
 
-- **열어보는 게 즐거운 사용량 트래커.** 사용량이 포켓몬을 키웁니다 — 부화하고, 진화하고, 졸업해 도감을 채우죠. 이로치 한 마리가 다시 열어볼 이유가 됩니다.
-- 오늘의 토큰 사용량과 비용을 한눈에 — 대시보드도, 브라우저 탭도 필요 없이.
-- 공식 **5시간 / 주간** 한도를 리셋 카운트다운과 함께 추적하고, 현재 burn rate로 언제 도달할지 예측합니다.
+그러다 PokeTokenBar를 봤어요. 쓴 토큰으로 알이 부화하고, 포켓몬이 자라고, 도감이 채워지는 앱이요. 보자마자 쓰고 싶었는데 **맥 전용**이었습니다. 저는 윈도우를 쓰고요.
 
-<div align="center">
-<img src="assets/screenshot-home.gif" width="420" alt="팝오버 홈 — companion, 오늘 토큰, 공식 한도">
-</div>
+찾아보니 [WniizMaster](https://github.com/WniizMaster) 님이 원작에 올린 [윈도우 포팅 PR](https://github.com/chattymin/PokeTokenBar/pull/114)이 합쳐지지 않고 닫혀 있었습니다. 그 코드를 가져와서 윈도우용으로 따로 이어 만들기 시작했어요.
 
-## 어떻게 자라나요
+처음엔 회사 팀 안에서만 돌려 썼습니다. 클릭해도 창이 안 뜬다는 얘기가 나오면 고치고, 아쉬운 화면은 조금씩 손봤어요. 그러다 2.0에서 창을 통째로 도감 모양으로 바꿨는데 반응이 꽤 좋았습니다.
 
-1. 🥚 **평소처럼 코딩하세요.** Claude Code·Codex·Gemini CLI·OpenCode·Hermes Agent에서 태우는 토큰이 알을 품습니다 — 따로 돌릴 건 없어요.
-2. 🐣 **부화.** [PokéAPI](https://pokeapi.co/)의 **1~5세대 모든 진화 계보(시작점 329종)**에서 공식 capture rate 가중으로 태어납니다 — 흔한 포켓몬은 자주, 전설은 부화 129번에 1번. 부화마다 25종 성격 중 하나가 정해지고 — **아주 특별한 우연으론 ✨ 이로치가 태어납니다**.
-3. ⚡ **진화.** 계속 코딩하면 실제 진화 트리(1/2/3단, 분기)를 따라 자라고, 단계마다 작은 연출이 반겨줍니다.
-4. 🎓 **졸업 & 수집.** 최종 진화 + 임계 도달 시 **도감**에 보존됩니다 — 희귀할수록 오래 걸리고(헤비 유저 기준 common ≈3일 → legendary ≈24일) — 새 알이 도착합니다.
-5. 🍬 **한도 채우고 사탕 받기.** 5시간 또는 주간 사용량 한도를 다 채우면 **이상한 사탕**을 받아요 — 새 **가방** 탭에서 써서 현재 포켓몬을 키우세요.
-6. 🛒 **상점에서 쓰기.** 그동안 사용한 토큰이 곧 재화입니다 — 새 **상점** 탭에서 **이상한 사탕**, 포켓몬 성격을 랜덤으로 다시 굴리는 **민트**, 이로치 확률을 영구히 올리는 **이로치 부적**, 또는 지금 포켓몬을 놓아주고 새 알로 다시 시작하는 **포켓몬 알**을 살 수 있어요.
+깃허브에 올려 보라는 말까지 나와서, 이렇게 올려 봅니다.
 
-## 둘러보기
+## 이렇게 자랍니다
+
+<img src="assets/windows/grow-ko.png" width="100%" alt="알에서 파이리, 리자드, 리자몽을 거쳐 도감에 등록되는 과정">
+
+- **평소처럼 코딩하면 됩니다.** Claude Code, Codex, Gemini CLI, OpenCode, Hermes Agent가 PC에 남긴 기록을 앱이 읽어요.
+- **1~5세대 포켓몬이 나옵니다.** 희귀할수록 보기 어렵고, 64번에 한 번꼴로 이로치가 태어나요.
+- **끝까지 키우면 도감으로 졸업합니다.** 그리고 새 알이 옵니다.
+
+## 화면
 
 <table>
 <tr>
-<td width="55%" valign="middle">
-<h3>메뉴바 속 파트너</h3>
-움직이는 Gen-V 스프라이트가 오늘 토큰 합계(compact, 예: <code>200.7M</code>) 옆에 삽니다. 오늘 비용(<code>$</code>)이나 공식 한도 <code>%</code> 를 더하거나 — 전부 꺼서 캐릭터만 남길 수도 있어요.
-</td>
-<td width="45%" align="center"><img src="assets/menubar.gif" width="240" alt="메뉴바"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/shiny-banner.gif" width="340" alt="일반 vs 이로치"></td>
-<td width="55%" valign="middle">
-<h3>✨ 아주 드문 우연, 이로치</h3>
-이로치는 메뉴바·홈 카드·진화 라인·도감 어디서나 전용 색으로 표시되고, 진화를 거쳐도 유지됩니다. 전용 알림이 그 순간을 놓치지 않게 해줘요.
-</td>
-</tr>
-<tr>
-<td width="55%" valign="middle">
-<h3>채우고 싶어지는 도감</h3>
-졸업한 포켓몬은 전체 진화 라인·희귀도·성격·획득일과 함께 보존됩니다 — 이로치는 ✨ 배지를 답니다. 가장 희귀한 수집이 맨 위에 오도록 정렬돼요.
-</td>
-<td width="45%" align="center"><img src="assets/screenshot-collection.png" width="300" alt="도감"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/settings-ko.png" width="300" alt="설정"></td>
-<td width="55%" valign="middle">
-<h3>설정에서 취향대로</h3>
-메뉴바 표시 항목, 새로고침 간격(1–15분/수동), 로그인 시 자동 시작, 한도 섹션만 숨기는 Keychain 끄기, 경고/임박 임계값 한도 알림, companion 이벤트 알림. <b>한국어/영어/일본어</b> UI·포켓몬 이름 완비.
+<td width="36%" align="center"><img src="assets/windows/home-ko.png" width="260" alt="홈 화면"></td>
+<td width="64%" valign="middle">
+
+### 지금 더 써도 되는지 바로 보이게
+
+제일 자주 보는 건 결국 한도였어요. 그래서 Claude의 5시간 한도와 주간 한도를 쓴 양 대신 **남은 양**으로 크게 보여 줍니다.
+
+HP 바처럼 줄어들고, 30% 이하로 남으면 노랑, 10% 이하면 빨강이 됩니다. 도감 위쪽 램프도 같은 색으로 켜져요.
+
+오늘, 이번 주, 이번 달에 쓴 토큰과 비용도 같이 나옵니다.
+
 </td>
 </tr>
 <tr>
-<td width="55%" valign="middle">
-<h3>🍬 한도를 채우면 이상한 사탕</h3>
-5시간 또는 주간 사용량 한도를 다 채우면 <b>이상한 사탕</b>을 받습니다 — 5시간 한도당 1개, 주간 한도당 5개. 새 <b>가방</b> 탭에서 현재 포켓몬에게 써서 키우세요: 막히는 순간이 곧 성장하는 순간이 됩니다.
+<td width="36%" align="center"><img src="assets/windows/dex-ko.png" width="260" alt="도감 화면"></td>
+<td width="64%" valign="middle">
+
+### 언제 잡았는지까지 남는 도감
+
+전설, 희귀, 고급, 일반으로 나누고 등록한 날짜를 같이 적었습니다.
+
+빈칸은 물음표로 남아 있어서 괜히 채우고 싶어집니다.
+
 </td>
-<td width="45%" align="center"><img src="assets/screenshot-bag-ko.png" width="300" alt="가방 속 이상한 사탕과 민트"></td>
 </tr>
 <tr>
-<td width="45%" align="center"><img src="assets/screenshot-shop-ko.png" width="300" alt="토큰 상점 — 민트·이상한 사탕·포켓몬 알·이로치 부적"></td>
-<td width="55%" valign="middle">
-<h3>🛒 사용량으로 돌아가는 상점</h3>
-그동안 쓴 토큰이 곧 재화입니다 — 새 <b>상점</b> 탭에서 <b>이상한 사탕</b>으로 현재 포켓몬을 키우거나, <b>민트</b>로 성격을 다시 굴리거나, <b>이로치 부적</b>으로 이로치 확률을 영구히 올리거나, <b>포켓몬 알</b>로 지금 포켓몬을 놓아주고 새 알로 다시 시작하세요.
+<td width="36%" align="center"><img src="assets/windows/shop-ko.png" width="260" alt="상점 화면"></td>
+<td width="64%" valign="middle">
+
+### 쓴 토큰이 돈이 되는 상점
+
+지금까지 쓴 토큰으로 아이템을 삽니다. 성격을 바꾸는 민트부터, 이로치 확률을 1/64에서 1/48로 올려 주는 부적까지 있어요.
+
+Claude 한도를 끝까지 쓰면 **이상한 사탕**을 받아요. 5시간 한도는 1개, 주간 한도는 5개입니다.
+
+한도가 막혀서 속상할 때 받는 위로금 정도로 생각해 주세요.
+
 </td>
 </tr>
 </table>
 
-## 이 밖에도
+### 퇴근 한 시간 전에는 노을이 집니다
 
-- **서비스별 탭** — Claude Code·Codex·Gemini CLI·OpenCode·Hermes Agent 중 2개 이상 감지되면 작은 탭으로 상세를 서비스별 전환(오늘 합계는 통합 유지).
-- **공식 한도** — Claude·Codex 5시간/주간 사용률 + 리셋 카운트다운을 오늘 숫자 바로 아래에.
-- **소진 예측** — 현재 5시간 창이 100%에 도달할 시각 예측.
-- **인앱 업데이트** — 원클릭 업데이트 확인, 설정에 현재 버전 표시.
+<img src="assets/windows/day-ko.png" width="100%" alt="낮, 오후, 노을, 밤 배경">
+
+제가 제일 좋아하는 기능이에요. 배경이 해가 아니라 **퇴근 시간**에 맞춰 바뀝니다.
+
+저희 회사 기준이라 18시 퇴근으로 고정돼 있고, 수요일과 금요일은 17시 퇴근에 맞춰 한 시간씩 당겨져요. 아직 설정에서 바꿀 수는 없습니다.
+
+### 스킨 3종
+
+<img src="assets/windows/skin-ko.png" width="100%" alt="빨강, 검정, 심플 스킨">
+
+기본은 빨강이고 설정에서 바꿀 수 있습니다. 도감이 부담스러운 분은 심플을 쓰세요.
+
+### 그 밖에
+
+- 트레이 아이콘에서 포켓몬이 움직입니다. 마우스를 올리면 오늘 토큰과 남은 한도가 보여요.
+- Claude 주간 한도가 얼마 안 남았을 때, 부화하거나 진화할 때 알림이 옵니다.
+- 새 버전이 나오면 구석에 작은 도감이 뜹니다. **받기**를 누르면 설치까지 알아서 합니다.
+- 한국어, 영어, 일본어를 지원합니다.
+
+## 옵시디언과 herdr에서도 보입니다
+
+<img src="assets/windows/obsidian-ko.png" width="280" align="right" alt="옵시디언 노트로 보는 포켓몬과 남은 한도">
+
+트레이를 누르는 것도 귀찮을 때가 있어서, 늘 띄워 두는 창에 붙였습니다. 포켓몬, 오늘 토큰, 남은 한도가 똑같이 나오고 노을도 같이 집니다.
+
+### 옵시디언
+
+포켓몬 카드가 노트 한 장으로 들어갑니다. [옵시디언](https://obsidian.md) 옆 창에 띄워 두면 앱이 알아서 갱신해요. 플러그인은 필요 없습니다.
+
+1. `%LOCALAPPDATA%\PokeTokenBar` 폴더에 `obsidian-vault.txt` 파일을 만듭니다.
+2. 보관함 폴더의 전체 경로를 한 줄로 적습니다. (예: `C:\Users\me\Documents\MyVault`)
+3. 다음 새로고침 때 보관함에 `PokeTokenBar.md`가 생깁니다.
+
+앱이 이 노트를 매번 덮어쓰니 다른 메모는 적지 마세요.
+
+### herdr
+
+코딩 에이전트를 여러 개 돌리는 [herdr](https://herdr.dev) 데스크톱 앱을 쓰신다면, 사이드바에 포켓몬 카드를 넣을 수 있어요.
+
+1. 이 저장소의 [`integrations/herdr/poke-card`](integrations/herdr/poke-card) 폴더를 `%USERPROFILE%\.config\herdr-app\mods`에 복사합니다.
+2. 쓰고 있는 herdr 레이아웃의 사이드바에 `poke-card` 모드를 넣습니다. 높이는 652px 정도면 다 보입니다.
+
+그림을 그리는 데 Python과 NumPy, Pillow가 필요합니다.
+
+### 다른 곳에 붙이고 싶다면
+
+앱이 새로고침할 때마다 `%LOCALAPPDATA%\PokeTokenBar\status.json`에 지금 상태를 적어 둡니다. herdr 카드도 이 파일을 읽어요. 다른 곳에 붙이셨다면 이슈로 자랑해 주세요.
+
+<br clear="right">
 
 ## 설치
 
-### 요구사항
+1. [최신 릴리스](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest)에서 `PokeTokenBar-Setup-버전.exe`를 받습니다.
+2. 실행합니다. 관리자 권한은 필요 없어요.
+3. 작업 표시줄 오른쪽 트레이에 생긴 아이콘을 누르면 됩니다. 안 보이면 `^` 안에 숨어 있을 수 있어요.
 
-macOS 14+ (Apple Silicon 또는 Intel). 끝입니다 — 토큰 사용량은 로컬 Claude Code·Codex·Gemini CLI·OpenCode·Hermes Agent 데이터에서 직접 읽으며 외부 사용량 CLI가 필요 없습니다.
+코드 서명을 하지 않은 앱이라 Windows SmartScreen 경고가 뜰 수 있습니다. 괜찮다고 판단되면 **추가 정보 → 실행**을 누르세요. 찜찜하면 코드를 보고 직접 빌드하셔도 됩니다.
 
-### Homebrew
+도감 모양 화면에는 Microsoft WebView2가 필요합니다. 없는 PC에서는 예전 기본 화면으로 열려요.
 
-```bash
-brew install --cask chattymin/tap/poke-token-bar
+## 알아 두실 점
+
+- 남은 한도는 **Claude만** 보입니다. Codex는 윈도우에서 한도를 불러오지 못해 토큰 사용량만 나와요.
+- 한도 조회는 Claude의 비공식 주소를 씁니다. 그쪽이 바뀌면 안 보일 수 있습니다.
+- 비용은 토큰 수로 계산한 추정치라 실제 청구 금액과 다를 수 있습니다.
+
+## 내 데이터는 어디로 가나요
+
+토큰 사용량은 내 PC에 있는 기록 파일에서 읽고, 어디에도 올리지 않습니다. 인터넷은 아래 용도로만 씁니다.
+
+| 연결하는 곳 | 이유 |
+|---|---|
+| Anthropic | Claude 남은 한도 조회. Claude Code가 PC에 저장한 로그인 정보를 사용 |
+| PokéAPI, GitHub | 포켓몬 정보와 그림, 아이템 아이콘 받기 |
+| GitHub | 새 버전 확인과 다운로드 |
+
+<details>
+<summary><b>직접 빌드하기</b></summary>
+
+<br>
+
+Windows용 Swift 6이 필요하고, 설치 파일을 만들려면 [Inno Setup](https://jrsoftware.org/isinfo.php)도 필요합니다.
+
+```powershell
+swift build -c release
+swift test
+.\scripts\build-win-installer.ps1 -Version 2.0.1 -OutDir C:\ptb-out
 ```
 
-ad-hoc/자체 서명 앱이라 Cask 설치 시 격리 속성을 자동 제거합니다.
+`-Version`은 `WindowsUpdate.swift`에 적힌 버전과 같아야 합니다.
 
-### 직접 설치 (Homebrew 없이)
+</details>
 
-Homebrew를 쓰지 않는다면 [최신 릴리스](https://github.com/chattymin/PokeTokenBar/releases/latest)에서 `PokeTokenBar.zip`을 내려받아 압축을 풀고 `PokeTokenBar.app`을 `/Applications`로 드래그합니다.
+## 출처
 
-이 앱은 ad-hoc/자체 서명(Apple 개발자 계정 공증 없음)이라 첫 실행 시 Gatekeeper가 "확인되지 않은 개발자" 경고를 띄웁니다. 아래 둘 중 하나로 한 번만 해제하면 됩니다.
+이 앱은 제가 처음부터 만든 게 아닙니다. 순서대로 적으면 이렇습니다.
 
-- **Finder:** `PokeTokenBar.app`을 우클릭(또는 Control+클릭) → **열기** → 대화상자에서 **열기**를 다시 클릭.
-- **터미널:** `xattr -dr com.apple.quarantine /Applications/PokeTokenBar.app`
+| 누가 | 무엇을 |
+|---|---|
+| [chattymin/PokeTokenBar](https://github.com/chattymin/PokeTokenBar)와 기여자분들 | 토큰으로 포켓몬을 키운다는 아이디어, macOS 원작 앱, 사용량 계산과 육성 로직 |
+| [WniizMaster](https://github.com/WniizMaster) | 첫 윈도우 포팅 ([PR #114](https://github.com/chattymin/PokeTokenBar/pull/114)) |
+| 이 저장소 | 도감 화면과 스킨, 퇴근 시간 배경, 남은 한도 표시, 업데이트 방식, 옵시디언·herdr 연동, 윈도우 버그 수정 |
 
-(Homebrew Cask는 격리 속성을 자동 제거하므로 이 과정이 필요 없습니다.)
+2.0 작업은 Claude Code와 같이 했습니다. 포켓몬 정보와 그림은 [PokéAPI](https://pokeapi.co/), 글꼴은 [Galmuri](https://github.com/quiple/galmuri)와 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL 1.1)를 씁니다.
 
-### 소스 빌드
+맥을 쓰신다면 [원작](https://github.com/chattymin/PokeTokenBar)을 설치하시고, 거기에도 스타를 눌러 주세요. 그 앱이 없었으면 이것도 없었습니다.
 
-```bash
-swift build                  # 디버그
-swift test                   # 단위 테스트
-./scripts/build-app.sh       # release → PokeTokenBar.app → /Applications
-```
+## 라이선스
 
-## 데이터 소스
+코드는 원작과 같은 [MIT 라이선스](LICENSE)입니다. 포켓몬 이름과 그림에는 적용되지 않습니다.
 
-| 소스 | 용도 | 비고 |
-|---|---|---|
-| `~/.claude/projects/**/*.jsonl` | Claude Code daily/blocks/weekly/monthly | 직접 읽음; 메시지 id 로 중복제거; 증분 캐시 |
-| `~/.gemini/tmp/**/chats/*.json(l)` | Gemini CLI daily/monthly | 세션 레코드(메시지별 `tokens`); 주간 = daily 합산 |
-| `~/.codex/sessions/**/*.jsonl` | Codex daily/monthly | `token_count` 이벤트; 주간 = daily 합산 |
-| `~/.local/share/opencode/opencode.db` | OpenCode daily/blocks/weekly/monthly | SQLite 읽기 전용; 레거시 `storage/message` JSON도 지원 |
-| `~/.hermes/state.db` | Hermes Agent daily/blocks/weekly/monthly | SQLite 읽기 전용; 세션 토큰 합계와 저장된 비용 |
-| Keychain → `oauth/usage` | Claude 공식 5h/주간 % | 비공식 endpoint; Keychain 프롬프트 1회 후 캐시 |
-| `codex app-server` | Codex 공식 5h/주간 % | 계정 snapshot만; 모델 turn 없음 |
-| [PokéAPI](https://pokeapi.co/) | 포켓몬 종·진화·스프라이트 | 런타임 fetch; 로컬 캐시, 번들 안 함 |
+비공식, 비상업 팬 프로젝트이며 Nintendo, Game Freak, Creatures Inc., The Pokémon Company와 아무 관계가 없습니다. 포켓몬 관련 권리는 각 권리자에게 있습니다. 앱 아이콘을 뺀 포켓몬 그림은 설치 파일에 넣지 않고, 앱이 실행될 때 PokéAPI에서 받아 옵니다. 이 문서의 스크린샷은 기능 설명용이고, 화면 속 숫자는 예시입니다. 권리자께서 문제가 있다고 보시면 이슈로 알려 주세요. 바로 조치하겠습니다.
 
-## 프라이버시 & 권한
+---
 
-- **온디바이스.** 토큰 사용량은 로컬 Claude Code·Codex·Gemini CLI·OpenCode·Hermes Agent 데이터에서 직접 읽습니다. 사용량을 업로드하거나 모델 turn을 실행하지 않습니다.
-- **Keychain(선택).** 공식 한도를 보여주려면 Claude OAuth 자격증명을 **1회**(비밀번호 프롬프트 1번) 읽고, 앱 자체 Keychain 항목에 캐시해 재사용합니다. 설정에서 끄면 한도 섹션만 숨겨집니다.
-- **포켓몬 에셋**은 런타임에 PokéAPI에서 받아오며 `~/Library/Application Support/PokeTokenBar/`에만 캐시됩니다. 저작물은 레포나 릴리스에 번들하지 않습니다.
-
-## 기여자
-
-크기에 상관없이 모든 기여를 환영합니다 — 빌드·테스트·풀 리퀘스트 방법은 [CONTRIBUTING.ko.md](CONTRIBUTING.ko.md)를 참고하세요.
-
-[![Contributors](https://contrib.rocks/image?repo=chattymin/PokeTokenBar)](https://github.com/chattymin/PokeTokenBar/graphs/contributors)
-
-## 라이선스 & 면책
-
-**MIT** — [LICENSE](LICENSE) 참고. MIT는 본 프로젝트의 **원본 소스 코드에만** 적용되며, 앱을 통해 접근하는 제3자의 상표·아트워크·데이터에 대한 권리는 부여하지 않습니다.
-
-PokeTokenBar는 **비공식·비상업 팬 프로젝트**입니다. **Nintendo, Game Freak, Creatures Inc., The Pokémon Company와 제휴·보증·후원·승인 관계가 없습니다.** "포켓몬(Pokémon)"과 관련 명칭·캐릭터·이미지는 각 권리자의 상표 및 저작물이며, 본 프로젝트는 어떤 포켓몬 지식재산에 대해서도 소유권이나 권리를 주장하지 않습니다.
-
-- **이 저장소는 어떠한 저작물도 번들·재배포하지 않습니다.** 포켓몬 종 데이터와 스프라이트는 공개 [PokéAPI](https://pokeapi.co)에서 **런타임에** 받아 사용자 기기에 로컬 캐시되며, PokéAPI를 통해 제공되는 스프라이트 이미지의 권리는 각 권리자에게 있습니다.
-- 저장소 문서(스크린샷/GIF)에 보이는 포켓몬 이미지는 앱 기능 설명 목적으로만 표시됩니다.
-- 본 앱은 **개인적·비상업적 용도로만** 무료 제공됩니다.
-- 권리자께서 본 프로젝트에 대해 우려가 있으시면 이슈를 열거나 메인테이너에게 연락 주시면 신속히 대응하겠습니다.
-
-*본 프로젝트는 어떠한 보증도 없이 "있는 그대로" 제공됩니다. 본 고지는 법률 자문이 아닙니다.*
+버그나 아이디어는 [이슈](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/issues)에 편하게 남겨 주세요. 재밌게 쓰셨다면 스타 하나 부탁드려요. 팀에 자랑하겠습니다.

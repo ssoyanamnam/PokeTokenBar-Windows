@@ -1,187 +1,201 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="PokeTokenBar icon">
+<img src="assets/windows/banner-en.png" width="100%" alt="PokeTokenBar for Windows: a Windows tray app that raises Pokémon on the tokens you spend coding with AI">
 
-# PokeTokenBar
+# PokeTokenBar for Windows
 
-**Your AI coding tokens, hatched into Pokémon — right in your menu bar.**
-
-[![Release](https://img.shields.io/github/v/release/ssoyanamnam/PokeTokenBar-Windows?color=444d56&label=release)](https://github.com/ssoyanamnam/PokeTokenBar-Windows/releases)
-[![Windows](https://img.shields.io/badge/Windows-10%2B-0078d4)](https://www.microsoft.com/windows/)
-[![Swift](https://img.shields.io/badge/Swift-6-f05138)](https://swift.org)
-[![Homebrew](https://img.shields.io/badge/Homebrew-cask-8957e5)](#homebrew)
+[![Release](https://img.shields.io/github/v/release/ssoya-nomnom/PokeTokenBar-Windows?color=c12a30&label=release)](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-10%2B-0078d4)](#install)
 [![License](https://img.shields.io/badge/license-MIT-3fb950)](LICENSE)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%99%A5-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/chattymin)
 
-**English** · [한국어](README.ko.md) · [日本語](README.ja.md)
+<a href="https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest"><img src="assets/windows/download-en.png" height="56" alt="Download for Windows"></a>
+
+[Screens](#screens) · [Obsidian & herdr](#works-with-obsidian-and-herdr) · [Install](#install) · [Credits](#credits) · [한국어](README.ko.md)
 
 </div>
 
-> **This is an independent Windows-only fork of [chattymin/PokeTokenBar](https://github.com/chattymin/PokeTokenBar).** The Windows system-tray port was originally submitted as [PR #114](https://github.com/chattymin/PokeTokenBar/pull/114) to the upstream project but wasn't merged (solo-maintainer bandwidth for a second native platform), so it lives here instead. All credit for the original macOS app, the Pokémon companion concept, and most of the codebase goes to the upstream project — this fork exists to keep shipping Windows builds independently.
+> The original app is [chattymin/PokeTokenBar](https://github.com/chattymin/PokeTokenBar) for macOS. This repository is an unofficial Windows version of it. See [Credits](#credits) for who made what.
 
-PokeTokenBar turns the AI coding tokens you're already burning — Claude Code, Codex, Gemini CLI, OpenCode & Hermes Agent — into a growing **Pokémon companion** in your macOS menu bar. Spend tokens, hatch an egg, evolve it through its real evolution line, graduate it into your Pokédex, and start again. Underneath the companion it's a precise usage tracker — today's spend, cost, and official 5-hour / weekly limits, read straight from your local logs.
+## It started because I don't own a Mac
 
-> Token usage is read directly from local Claude Code, Codex, Gemini CLI, OpenCode, and Hermes Agent data (`totalTokens` = input + output + cache, local date) — no external CLI needed. Unofficial, non-commercial Pokémon fan project — see [License & disclaimer](#license--disclaimer).
+When you use Claude Code all day, you keep wondering how many tokens you've burned and how much of your limit is left.
 
-## Why
+Then I came across PokeTokenBar, where the tokens you spend hatch an egg, grow a Pokémon and fill a Pokédex. I wanted it right away. It was **Mac only**, and I'm on Windows.
 
-- **The usage tracker you actually enjoy opening.** Your spend raises a Pokémon that hatches, evolves, graduates, and fills a Pokédex — and every shiny is a reason to check back.
-- See today's token spend & cost at a glance — no dashboard, no browser tab.
-- Track official **5-hour / weekly** limits with reset countdowns and a burn-rate forecast for when you'll hit them.
+It turned out [WniizMaster](https://github.com/WniizMaster) had sent the original project a [pull request with a Windows port](https://github.com/chattymin/PokeTokenBar/pull/114), but it had been closed without being merged. I took that code and kept building on it as a separate Windows version.
 
-<div align="center">
-<img src="assets/screenshot-home.gif" width="420" alt="Popover home — companion, today's tokens, official limits">
-</div>
+At first only my team at work used it. When someone said the window wouldn't open on click, I fixed it, and I kept touching up the screens that bugged me. In 2.0 I turned the whole window into a Pokédex, and people really liked it.
 
-## How it works
+Someone told me to put it on GitHub, so here it is.
 
-1. 🥚 **Code as usual.** The tokens you burn in Claude Code, Codex, Gemini CLI, OpenCode, or Hermes Agent incubate an egg — nothing extra to run.
-2. 🐣 **Hatch.** Eggs hatch into Pokémon with real evolution lines from [PokéAPI](https://pokeapi.co/) — any Gen 1–5 line (329 possible starts), weighted by the official capture rate: commons hatch often, a legendary is a 1-in-129 event. Every hatch rolls one of 25 natures — and once in a rare while, the egg hatches **✨ Shiny**.
-3. ⚡ **Evolve.** Keep coding and it grows through its actual evolution tree (1/2/3 stages, branching), with a little flash celebration at each step.
-4. 🎓 **Graduate & collect.** Final form + threshold sends it to your **Pokédex** — rarer takes longer (≈3 days common → ≈24 days legendary at heavy use) — and a fresh egg arrives.
-5. 🍬 **Max out, get a candy.** Fill a 5-hour or weekly usage limit and you earn **Rare Candy** — spend it from the **Bag** to grow your current Pokémon.
-6. 🛒 **Spend at the Shop.** Every token you've used is spendable currency — buy **Rare Candy**, a **Mint** that re-rolls your Pokémon's nature, a **Shiny Charm** that permanently raises your shiny odds, or a **Pokémon Egg** to send off your current companion and start over from a fresh egg, from the new **Shop** tab.
+## How it grows
 
-## Tour
+<img src="assets/windows/grow-en.png" width="100%" alt="From an egg to Charmander, Charmeleon and Charizard, then into the Pokédex">
+
+- **Just code as usual.** The app reads the logs that Claude Code, Codex, Gemini CLI, OpenCode and Hermes Agent already leave on your PC.
+- **You get Pokémon from Gen 1 to 5.** The rarer ones are harder to come by, and about one in 64 is shiny.
+- **Raise one all the way and it graduates to your Pokédex.** Then a new egg arrives.
+
+## Screens
 
 <table>
 <tr>
-<td width="55%" valign="middle">
-<h3>In your menu bar</h3>
-An animated Gen-V sprite lives next to today's total tokens (compact, e.g. <code>200.7M</code>). Add today's cost (<code>$</code>) or official limit <code>%</code> — or turn everything off for a character-only bar.
-</td>
-<td width="45%" align="center"><img src="assets/menubar.gif" width="240" alt="Menu bar"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/shiny-banner.gif" width="340" alt="Normal vs shiny"></td>
-<td width="55%" valign="middle">
-<h3>✨ Once in a rare while — Shiny</h3>
-Shiny hatches keep their distinct colors everywhere — menu bar, home card, evolution line, Pokédex — through every evolution. A dedicated notification makes sure you don't miss the moment.
-</td>
-</tr>
-<tr>
-<td width="55%" valign="middle">
-<h3>A Pokédex worth filling</h3>
-Graduated Pokémon are preserved with their full evolution line, rarity, nature, and capture date — shinies wear a ✨ badge. Sorted so your rarest catches sit on top.
-</td>
-<td width="45%" align="center"><img src="assets/screenshot-collection.png" width="300" alt="Pokédex"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/settings.png" width="300" alt="Settings"></td>
-<td width="55%" valign="middle">
-<h3>Tune it your way</h3>
-Menu-bar items, refresh interval (1–15 min or manual), launch at login, a Keychain opt-out that just hides the limits section, limit alerts with warning/critical thresholds, and companion event notifications. Full <b>KO / EN / JA</b> UI and Pokémon names.
+<td width="36%" align="center"><img src="assets/windows/home-en.png" width="260" alt="Home screen"></td>
+<td width="64%" valign="middle">
+
+### Can I keep going?
+
+What I checked most was the limit. So Claude's 5-hour and weekly limits are shown large, as what you have **left** rather than what you've used.
+
+They drain like an HP bar, turning yellow at 30% and red at 10%. The lamp on top of the Pokédex lights up in the same color.
+
+Tokens and cost for today, this week and this month are there too.
+
 </td>
 </tr>
 <tr>
-<td width="55%" valign="middle">
-<h3>🍬 Fill a limit, earn a Rare Candy</h3>
-Max out a 5-hour or weekly usage limit and you're handed a <b>Rare Candy</b> — one per 5-hour cap, five per weekly. Spend it from the new <b>Bag</b> tab to grow your current Pokémon: the moment you're rate-limited becomes the moment you level up.
+<td width="36%" align="center"><img src="assets/windows/dex-en.png" width="260" alt="Pokédex screen"></td>
+<td width="64%" valign="middle">
+
+### A Pokédex that remembers the date
+
+Pokémon are grouped into Legendary, Rare, Uncommon and Common, each with the date it was added.
+
+Empty slots stay as question marks, which makes you want to fill them.
+
 </td>
-<td width="45%" align="center"><img src="assets/screenshot-bag.png" width="300" alt="Rare Candy and Mint in the Bag"></td>
 </tr>
 <tr>
-<td width="45%" align="center"><img src="assets/screenshot-shop.png" width="300" alt="Token Shop — Mint, Rare Candy, Pokémon Egg, Shiny Charm"></td>
-<td width="55%" valign="middle">
-<h3>🛒 A shop that runs on your usage</h3>
-The tokens you've already used are your currency. Spend them in the new <b>Shop</b> tab on <b>Rare Candy</b> to grow your current Pokémon, a <b>Mint</b> to re-roll its nature, a <b>Shiny Charm</b> that permanently raises your shiny hatch odds, or a <b>Pokémon Egg</b> to send off your companion and start over from a fresh egg.
+<td width="36%" align="center"><img src="assets/windows/shop-en.png" width="260" alt="Shop screen"></td>
+<td width="64%" valign="middle">
+
+### A shop that takes used tokens
+
+You buy items with the tokens you've already used, from a Mint that changes your Pokémon's nature to a charm that raises shiny odds from 1/64 to 1/48.
+
+Use up a Claude limit completely and you get **Rare Candy**: one for the 5-hour limit, five for the weekly one.
+
+Think of it as a consolation prize for getting locked out.
+
 </td>
 </tr>
 </table>
 
-## Also in the box
+### The sun sets an hour before I leave work
 
-- **Per-service tabs** — when two or more of Claude Code, Codex, Gemini CLI, OpenCode, and Hermes Agent are detected, compact tabs switch between them; today's total stays combined.
-- **Official limits** — Claude & Codex 5-hour / weekly utilization with reset countdowns, right under today's numbers.
-- **Burn-rate forecast** — projects when the current 5h window hits 100%.
-- **In-app updates** — one-click update check; current version shown in Settings.
+<img src="assets/windows/day-en.png" width="100%" alt="Day, afternoon, dusk and night backgrounds">
+
+This one is my favorite. The background follows **the end of the workday**, not the actual sun.
+
+It's set to my office's hours, so the day ends at 6 PM, and afternoon, dusk and night all come an hour earlier on Wednesdays and Fridays. You can't change that in Settings yet.
+
+### Three skins
+
+<img src="assets/windows/skin-en.png" width="100%" alt="Red, black and simple skins">
+
+Red is the default, and you can switch in Settings. If a whole Pokédex on your screen is a bit much, go with Simple.
+
+### Also
+
+- Your Pokémon moves in the tray icon. Hover over it to see today's tokens and the limit you have left.
+- You get a notification when your weekly Claude limit is running low, and when your Pokémon hatches or evolves.
+- When a new version is out, a small Pokédex pops up in the corner. Press **Get** and it takes care of the install.
+- Available in Korean, English and Japanese.
+
+## Works with Obsidian and herdr
+
+<img src="assets/windows/obsidian-en.png" width="280" align="right" alt="Pokémon and remaining limits in an Obsidian note">
+
+Sometimes even clicking the tray is too much, so I added it to the windows I always keep open. You see the same Pokémon, today's tokens and remaining limits, and the sun sets there too.
+
+### Obsidian
+
+Your Pokémon card becomes a note. Keep it open in a side pane in [Obsidian](https://obsidian.md) and the app updates it for you. No plugin needed.
+
+1. Create a file named `obsidian-vault.txt` in `%LOCALAPPDATA%\PokeTokenBar`.
+2. Put the full path to your vault folder on a single line, such as `C:\Users\me\Documents\MyVault`.
+3. `PokeTokenBar.md` appears in your vault at the next refresh.
+
+The app overwrites this note every time, so don't keep anything else in it.
+
+### herdr
+
+If you run your coding agents in the [herdr](https://herdr.dev) desktop app, you can put the Pokémon card in its sidebar.
+
+1. Copy the [`integrations/herdr/poke-card`](integrations/herdr/poke-card) folder from this repository into `%USERPROFILE%\.config\herdr-app\mods`.
+2. Add the `poke-card` mod to the sidebar of the herdr layout you use. A height of about 652px fits everything.
+
+It needs Python with NumPy and Pillow to draw the artwork.
+
+### Anywhere else
+
+On every refresh the app writes its current state to `%LOCALAPPDATA%\PokeTokenBar\status.json`. The herdr card reads that same file. If you hook it up to something else, show it off in an issue.
+
+<br clear="right">
 
 ## Install
 
-### Requirements
+1. Download `PokeTokenBar-Setup-<version>.exe` from the [latest release](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/latest).
+2. Run it. You don't need admin rights.
+3. Click the new icon in the system tray, at the right end of the taskbar. If you don't see it, look behind the `^` arrow.
 
-macOS 14+ (Apple Silicon or Intel). That's it — token usage is read directly from local Claude Code, Codex, Gemini CLI, OpenCode, and Hermes Agent data, with no external usage CLI required.
+The app isn't code-signed, so Windows SmartScreen may show a warning. If you're comfortable with that, choose **More info → Run anyway**. If not, you can read the code and build it yourself.
 
-### Homebrew
+The Pokédex window needs Microsoft WebView2. On a PC without it, the app opens the older, plainer window instead.
 
-```bash
-brew install --cask chattymin/tap/poke-token-bar
+## Good to know
+
+- The remaining limit is shown for **Claude only**. Codex limits can't be loaded on Windows, so Codex shows token usage alone.
+- Limits come from an unofficial Claude endpoint. If that changes, they may stop showing.
+- Cost is an estimate based on token counts and may differ from your actual bill.
+
+## Where your data goes
+
+Token usage is read from log files on your PC and isn't uploaded anywhere. The app goes online only for these:
+
+| Connects to | Why |
+|---|---|
+| Anthropic | To check your remaining Claude limit, using the login Claude Code saved on your PC |
+| PokéAPI, GitHub | To download Pokémon data, sprites and item icons |
+| GitHub | To check for and download new versions |
+
+<details>
+<summary><b>Build from source</b></summary>
+
+<br>
+
+You need Swift 6 for Windows, plus [Inno Setup](https://jrsoftware.org/isinfo.php) if you want to make the installer.
+
+```powershell
+swift build -c release
+swift test
+.\scripts\build-win-installer.ps1 -Version 2.0.1 -OutDir C:\ptb-out
 ```
 
-ad-hoc/self-signed; the cask strips the quarantine attribute on install.
+`-Version` must match the version in `WindowsUpdate.swift`.
 
-### Manual install (without Homebrew)
+</details>
 
-Prefer not to use Homebrew? Download `PokeTokenBar.zip` from the [latest release](https://github.com/chattymin/PokeTokenBar/releases/latest), unzip it, and drag `PokeTokenBar.app` into `/Applications`.
+## Credits
 
-Because the app is ad-hoc/self-signed (not notarized under an Apple Developer account), Gatekeeper shows an "unidentified developer" warning on first launch. Clear it once, either way:
+I didn't build this from scratch. In order:
 
-- **Finder:** right-click (or Control-click) `PokeTokenBar.app` → **Open** → **Open** again in the dialog.
-- **Terminal:** `xattr -dr com.apple.quarantine /Applications/PokeTokenBar.app`
+| Who | What |
+|---|---|
+| [chattymin/PokeTokenBar](https://github.com/chattymin/PokeTokenBar) and its contributors | The idea of raising Pokémon on tokens, the original macOS app, the usage tracking and the growth logic |
+| [WniizMaster](https://github.com/WniizMaster) | The first Windows port ([PR #114](https://github.com/chattymin/PokeTokenBar/pull/114)) |
+| This repository | The Pokédex window and skins, the end-of-workday background, limits shown as what's left, the update flow, Obsidian and herdr support, and Windows bug fixes |
 
-(The Homebrew cask strips quarantine for you, so it needs no extra step.)
+I made 2.0 together with Claude Code. Pokémon data and sprites come from [PokéAPI](https://pokeapi.co/), and the fonts are [Galmuri](https://github.com/quiple/galmuri) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1).
 
-### Windows (fork)
+If you're on a Mac, install [the original](https://github.com/chattymin/PokeTokenBar) and give it a star too. This wouldn't exist without it.
 
-This fork also ships a **Windows** build (system-tray app; usage, limits, and the Pokémon companion, rewritten on Win32/WinSDK).
+## License
 
-1. Download `PokeTokenBar-Setup-<version>.exe` from this repository's [releases](../../releases/latest).
-2. Run it. It installs per-user (no admin) to `%LOCALAPPDATA%\Programs\PokeTokenBar`, adds a **Start-menu shortcut** (so you can search "PokeTokenBar" to launch it) and an **Add/Remove Programs** entry, and starts the app. Windows SmartScreen may warn on an unsigned installer: **More info → Run anyway** (once).
-3. The app lives in the system tray and runs as a **single instance** (launching it again just surfaces the running one).
+The code is under the [MIT License](LICENSE), same as the original. That doesn't cover Pokémon names or artwork.
 
-**Automatic updates.** The app checks this repository's releases (on launch and, throttled, whenever the popover is opened) and shows an in-app "update available" banner. Clicking **Get** performs an in-place update: it downloads the new installer and a small detached helper waits for the app to quit, runs the installer silently (reinstalling over the old version), and relaunches — no manual steps. (If anything fails, it falls back to opening the release page.)
+This is an unofficial, non-commercial fan project with no connection to Nintendo, Game Freak, Creatures Inc. or The Pokémon Company. All Pokémon rights belong to their respective owners. Apart from the app icon, Pokémon artwork isn't included in the installer; the app downloads it from PokéAPI when it runs. Screenshots here are only to show how the app works, and the numbers in them are examples. If you hold the rights and have a concern, please open an issue and I'll act on it right away.
 
-While the repository is private, all of this uses **your own local GitHub login** — no shared token is embedded in the app:
+---
 
-- The **check** authenticates non-interactively via the GitHub CLI (`gh auth token`) or the Git credential helper (Git Credential Manager).
-- The **download** uses `gh release download`, so the in-place update needs the **GitHub CLI installed**; without it, Get opens the release page instead.
-
-To receive updates, make sure you are **a collaborator** on this repository (read access is enough) and **signed in to GitHub locally** (`gh auth login`, or having authenticated `git` to `github.com` once). If no credential is found the check simply does nothing (no prompt). You can also set a token in the `PTB_UPDATE_TOKEN` environment variable.
-
-The Windows installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from `installer/PokeTokenBar.iss`.
-
-### Build from source
-
-```bash
-swift build                  # debug
-swift test                   # unit tests
-./scripts/build-app.sh       # release → PokeTokenBar.app → /Applications
-```
-
-## Data sources
-
-| Source | Used for | Notes |
-|---|---|---|
-| `~/.claude/projects/**/*.jsonl` | Claude Code daily/blocks/weekly/monthly | read directly; deduped by message id; cached incrementally |
-| `~/.gemini/tmp/**/chats/*.json(l)` | Gemini CLI daily/monthly | session records (`tokens` per message); weekly = daily sum |
-| `~/.codex/sessions/**/*.jsonl` | Codex daily/monthly | `token_count` events; weekly = daily sum |
-| `~/.local/share/opencode/opencode.db` | OpenCode daily/blocks/weekly/monthly | SQLite read-only; legacy `storage/message` JSON is also supported |
-| `~/.hermes/state.db` | Hermes Agent daily/blocks/weekly/monthly | SQLite read-only; session token totals and persisted cost |
-| Keychain → `oauth/usage` | Claude official 5h/weekly % | unofficial endpoint; single Keychain prompt, then cached |
-| `codex app-server` | Codex official 5h/weekly % | account snapshot only; no model turn |
-| [PokéAPI](https://pokeapi.co/) | Pokémon species, evolution, sprites | runtime fetch; cached locally, never bundled |
-
-## Privacy & permissions
-
-- **On-device.** Token usage is read directly from local Claude Code, Codex, Gemini CLI, OpenCode, and Hermes Agent data. The app never uploads usage or runs model turns.
-- **Keychain (optional).** To show official limits it reads the Claude OAuth credential **once** (a single password prompt), then caches it in the app's own Keychain item for reuse. Turn it off in Settings — the limits section simply hides.
-- **Pokémon assets** are fetched at runtime from PokéAPI and cached only under `~/Library/Application Support/PokeTokenBar/`. Nothing copyrighted is bundled in this repository or its releases.
-
-## Contributors
-
-Contributions of all sizes are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test, and open a pull request.
-
-[![Contributors](https://contrib.rocks/image?repo=chattymin/PokeTokenBar)](https://github.com/chattymin/PokeTokenBar/graphs/contributors)
-
-## License & disclaimer
-
-**MIT** — see [LICENSE](LICENSE). The MIT license covers this project's original source code only; it grants no rights to any third-party trademarks, artwork, or data accessed through the app.
-
-PokeTokenBar is an **unofficial, non-commercial fan project**. It is **not affiliated with, endorsed, sponsored, or approved by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company.** "Pokémon" and all related names, characters, and imagery are trademarks and copyrights of their respective owners. This project claims no ownership of, and asserts no rights over, any Pokémon intellectual property.
-
-- **No copyrighted assets are bundled or redistributed by this repository.** Pokémon species data and sprites are fetched **at runtime** from the public [PokéAPI](https://pokeapi.co) and cached locally on the user's own device; sprite images served via PokéAPI remain the property of their respective owners.
-- Any Pokémon imagery in this repository's documentation (screenshots/GIFs) is shown solely to illustrate the app's functionality.
-- The app is provided free of charge for **personal, non-commercial use only.**
-- If you are a rights holder with any concern about this project, please open an issue or contact the maintainer, and we will respond promptly.
-
-*Provided "as is", without warranty of any kind. This notice is not legal advice.*
+Bugs and ideas are welcome in [Issues](https://github.com/ssoya-nomnom/PokeTokenBar-Windows/issues). If you enjoy it, please leave a star. I'll be showing it off to my team.
