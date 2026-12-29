@@ -62,11 +62,11 @@ final class WindowsWebPopupTests: XCTestCase {
     func testReleaseParsingAndDailySnooze() throws {
         func json(_ tag: String, _ url: String) -> Data {
             Data("""
-            {"tag_name":"\(tag)","html_url":"https://github.com/ssoyanamnam/PokeTokenBar-Windows/releases/tag/x","body":"## 새 기능\\r\\n\\r\\n- **도감** 스킨 `3종`\\n- 둘째 줄",
+            {"tag_name":"\(tag)","html_url":"https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/tag/x","body":"## 새 기능\\r\\n\\r\\n- **도감** 스킨 `3종`\\n- 둘째 줄",
              "assets":[{"name":"notes.txt"},{"name":"PokeTokenBar-Setup-1.0.5.exe","digest":"sha256:ABCD","browser_download_url":"\(url)"}]}
             """.utf8)
         }
-        let good = "https://github.com/ssoyanamnam/PokeTokenBar-Windows/releases/download/v1.0.5/PokeTokenBar-Setup-1.0.5.exe"
+        let good = "https://github.com/ssoya-nomnom/PokeTokenBar-Windows/releases/download/v1.0.5/PokeTokenBar-Setup-1.0.5.exe"
         let u = try XCTUnwrap(WindowsUpdate.parse(json("v1.0.5", good)))
         XCTAssertEqual([u.version, u.notes, u.setup, u.sha256], ["1.0.5", "도감 스킨 3종", good, "abcd"])
         XCTAssertNil(WindowsUpdate.parse(json("v1.0.5", "https://evil.example/x.exe"))?.setup)

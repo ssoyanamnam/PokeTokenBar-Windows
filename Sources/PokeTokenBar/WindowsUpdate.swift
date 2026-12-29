@@ -16,8 +16,8 @@ import CWebView2
 enum WindowsUpdate {
     /// Baked build version (Windows has no Info.plist bundle to read `CFBundleShortVersionString`).
     /// Compared against the latest release tag; bump it alongside each Windows release.
-    static let currentVersion = "2.0.0"
-    static let repo = "ssoyanamnam/PokeTokenBar-Windows"
+    static let currentVersion = "2.0.1"
+    static let repo = "ssoya-nomnom/PokeTokenBar-Windows"
 
     /// `setup`/`sha256`: the installer asset and its checksum as GitHub reports them; nil when the release has none.
     struct Available: Sendable, Equatable { let version, url, notes: String; let setup, sha256: String? }

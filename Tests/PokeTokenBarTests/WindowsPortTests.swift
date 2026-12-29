@@ -68,5 +68,19 @@ final class WindowsPortTests: XCTestCase {
         XCTAssertFalse(WindowsUpdate.isNewer("2.4.4", than: "2.4.4.1"))   // .0 is older than .1
         XCTAssertFalse(WindowsUpdate.isNewer("2.4.4.1", than: "2.4.4.1"))
     }
+
+    /// Filling a Claude limit earns Rare Candy once: 1 for the 5-hour window, 5 for the week.
+    @CompanionActor func testFullLimitsEarnCandyOnce() async {
+        var tier: [String: Int] = [:]
+        func grant(_ h5: Double?, _ d7: Double?) -> [Int] {
+            CompanionStore.evaluateCandyGrants(windows: WindowsTray.candyWindows(h5: h5, d7: d7, "ko"), grantTier: &tier).map(\.count)
+        }
+        XCTAssertEqual(grant(99.6, 40), [])      // shown as 100% used, but not full yet
+        XCTAssertEqual(grant(100, 40), [1])
+        XCTAssertEqual(grant(100, 100), [5])     // the 5-hour one was already paid
+        XCTAssertEqual(grant(3, 100), [])        // new session re-arms it
+        XCTAssertEqual(grant(100, 100), [1])
+        XCTAssertEqual(grant(nil, nil), [])
+    }
 }
 #endif

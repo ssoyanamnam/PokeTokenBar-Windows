@@ -202,9 +202,10 @@ enum WindowsTray {
         await companion.update(todayTokens: todayTotal, todayDate: todayKey, monthTotal: monthTotal,
                                burnTier: todayTotal > 0 ? .normal : .idle, limitWarning: false,
                                hasUsageData: !all.isEmpty)
-        let disp = await companion.windowsDisplay   // Sendable snapshot (single actor hop)
+        var disp = await companion.windowsDisplay   // Sendable snapshot (single actor hop)
 
         var claude5h: Int?, claude7d: Int?
+        var fresh: (h5: Double?, d7: Double?)?   // limits just read, unrounded; cached ones never earn candy
         // Start from the last known limits so a restart (or a 429 right after it) doesn't blank them.
         lock.withLock {
             guard !savedLimitsLoaded else { return }
@@ -225,6 +226,7 @@ enum WindowsTray {
         if limitDue, WindowsUpdate.qaDir == nil {   // QA uses the copied limits: extra polling gets the real app blocked
             do {
                 let limits = try await OAuthLimitsProvider().fetch(allowKeychainPrompt: false)
+                fresh = (limits.fiveHour?.utilization, limits.sevenDay?.utilization)
                 claude5h = limits.fiveHour?.utilization.map { Int($0.rounded()) }
                 claude7d = limits.sevenDay?.utilization.map { Int($0.rounded()) }
                 let resets = (h5: limits.fiveHour?.resetDate, d7: limits.sevenDay?.resetDate)
@@ -248,6 +250,12 @@ enum WindowsTray {
             }
         } else {
             (claude5h, claude7d) = lock.withLock { (lastClaude5h, lastClaude7d) }
+            if WindowsUpdate.qaDir != nil { fresh = (claude5h.map(Double.init), claude7d.map(Double.init)) }
+        }
+        // Filling a limit earns Rare Candy (macOS does this from UsageStore, which Windows doesn't have).
+        if let fresh {
+            await companion.grantCandies(from: candyWindows(h5: fresh.h5, d7: fresh.d7, disp.languageCode), limitsReady: true)
+            disp = await companion.windowsDisplay   // so the Bag shows it right away
         }
         // Codex rate-limit fetch is skipped on Windows: codex 0.145.0's account/rateLimits/read
         // returns no data (verified directly), and each attempt otherwise hangs the refresh on a
@@ -516,6 +524,13 @@ enum WindowsTray {
 
     /// Limits are always shown as what remains, like the popup.
     private static func left(_ used: Int) -> Int { max(0, min(100, 100 - used)) }
+
+    /// Same keys and kinds as macOS `UsageStore.candyEligibleWindows`; Claude only, as Codex limits don't load here.
+    static func candyWindows(h5: Double?, d7: Double?, _ lang: String) -> [CandyWindow] {
+        let l = PokeTokenBar.L(AppLanguage(rawValue: lang) ?? .en)   // `L` alone is the tray's own helper
+        return [h5.map { CandyWindow(key: "claude.fiveHour", name: l.claudeFiveHour, kind: .session, utilization: $0) },
+                d7.map { CandyWindow(key: "claude.sevenDay", name: l.claudeWeekly, kind: .weekly, utilization: $0) }].compactMap { $0 }
+    }
 
     private static func limitAlert(_ claude7d: Int?, _ lang: String) -> String? {
         guard UserDefaults.standard.object(forKey: "limitAlertsEnabled") as? Bool ?? true else { lastAlertTier = 0; return nil }
