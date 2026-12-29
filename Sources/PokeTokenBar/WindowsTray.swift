@@ -186,13 +186,14 @@ enum WindowsTray {
         let fmt = LocalUsageReader.localDayFormatter()
         let monthStart = LocalUsageReader.startOfMonth(now)
         let weekStart = LocalUsageReader.startOfWeek(now)
+        let scanStart = LocalUsageReader.startOfScan(now)   // a week can start in the previous month
 
-        let claude = await LocalUsageCache.shared.claudeEntries(modifiedSince: monthStart)
-        let codex = await LocalUsageCache.shared.codexEntries(modifiedSince: monthStart)
-        let gemini = await LocalUsageCache.shared.geminiEntries(modifiedSince: monthStart)
+        let claude = await LocalUsageCache.shared.claudeEntries(modifiedSince: scanStart)
+        let codex = await LocalUsageCache.shared.codexEntries(modifiedSince: scanStart)
+        let gemini = await LocalUsageCache.shared.geminiEntries(modifiedSince: scanStart)
         // OpenCode/Hermes read local SQLite DBs (cheap indexed queries). Empty where no SQLite module.
-        let opencode = Self.openCodeEntries(since: monthStart)
-        let hermes = Self.hermesEntries(since: monthStart)
+        let opencode = Self.openCodeEntries(since: scanStart)
+        let hermes = Self.hermesEntries(since: scanStart)
         let all = claude + codex + gemini + opencode + hermes
         let todayKey = LocalUsageReader.todayKey()
         let todayTotal = LocalUsageReader.daily(entries: all, localDay: todayKey)?.totalTokens ?? 0
@@ -1609,7 +1610,7 @@ enum WindowsTray {
     }
 
     /// Waits for `pid` to exit, runs dl\\PokeTokenBar-Setup.exe next to it silently (it reinstalls in place and
-    /// relaunches the app via its [Run] entry), then removes its own folder. cmd reads the file in the
+    /// relaunches the app via its [Run] entry; if it fails, the old app is started again from PTB_EXE), then removes its own folder. cmd reads the file in the
     /// system code page, so it holds no paths (%~dp0 instead: user folders can be Korean), only ASCII and
     /// CRLF; tools are named in full because Git's `find` may come first on PATH.
     static func updaterScript(pid: DWORD) -> String {
@@ -1619,7 +1620,7 @@ enum WindowsTray {
             "cd /d \"%S%\"",
             ":wait",
             "\"%S%\\tasklist.exe\" /fi \"pid eq \(pid)\" 2>nul | \"%S%\\find.exe\" \" \(pid) \" >nul && ( \"%S%\\ping.exe\" -n 2 127.0.0.1 >nul & goto wait )",
-            "\"%~dp0dl\\PokeTokenBar-Setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+            "\"%~dp0dl\\PokeTokenBar-Setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || start \"\" \"%PTB_EXE%\"",
             "(goto) 2>nul & rmdir /s /q \"%~dp0\"",
             "",
         ].joined(separator: "\r\n")
@@ -1631,6 +1632,8 @@ enum WindowsTray {
         let tmp = FileManager.default.temporaryDirectory
         let cmdPath = base.appendingPathComponent("apply.cmd").path
         guard (try? updaterScript(pid: pid).write(toFile: cmdPath, atomically: true, encoding: .ascii)) != nil else { return false }
+        // Inherited by the script: the path may be Korean, so it can't be written into the file.
+        _ = "PTB_EXE".withCString(encodedAs: UTF16.self) { k in WindowsAutostart.exePath.withCString(encodedAs: UTF16.self) { SetEnvironmentVariableW(k, $0) } }
         let comspec = ProcessInfo.processInfo.environment["ComSpec"] ?? "C:\\Windows\\System32\\cmd.exe"
         // Detached — must outlive this process, so don't wait/cleanup (our handles close on exit).
         return WindowsProcess(commandLine: "\"\(comspec)\" /c \"\(cmdPath)\"",

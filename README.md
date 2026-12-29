@@ -169,7 +169,7 @@ You need Swift 6 for Windows, plus [Inno Setup](https://jrsoftware.org/isinfo.ph
 ```powershell
 swift build -c release
 swift test
-.\scripts\build-win-installer.ps1 -Version 2.0.1 -OutDir C:\ptb-out
+.\scripts\build-win-installer.ps1 -Version 2.0.2 -OutDir C:\ptb-out
 ```
 
 `-Version` must match the version in `WindowsUpdate.swift`.

@@ -9,13 +9,14 @@ enum WindowsAutostart {
     private static let valueName = "PokeTokenBar"
     private static var hkcu: HKEY? { HKEY(bitPattern: 0x8000_0001) }   // HKEY_CURRENT_USER
 
-    /// Absolute path to this exe (GetModuleFileNameW), quoted + `--tray`.
-    static var command: String {
+    /// Absolute path to this exe (GetModuleFileNameW).
+    static var exePath: String {
         var buf = [UInt16](repeating: 0, count: 1024)
         let n = GetModuleFileNameW(nil, &buf, DWORD(buf.count))
-        let path = n > 0 ? String(decoding: buf[0..<Int(n)], as: UTF16.self) : "PokeTokenBar.exe"
-        return "\"\(path)\" --tray"
+        return n > 0 ? String(decoding: buf[0..<Int(n)], as: UTF16.self) : "PokeTokenBar.exe"
     }
+
+    static var command: String { "\"\(exePath)\" --tray" }
 
     static func isEnabled() -> Bool { readValue() != nil }
 

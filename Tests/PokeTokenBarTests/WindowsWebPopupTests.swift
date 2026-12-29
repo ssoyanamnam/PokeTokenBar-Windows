@@ -83,6 +83,7 @@ final class WindowsWebPopupTests: XCTestCase {
         XCTAssertTrue(s.allSatisfy { $0.isASCII })
         XCTAssertFalse(s.replacingOccurrences(of: "\r\n", with: "").contains("\n"))
         XCTAssertTrue(s.contains("\"%~dp0dl\\PokeTokenBar-Setup.exe\" /VERYSILENT"))
+        XCTAssertTrue(s.contains("|| start \"\" \"%PTB_EXE%\""), "a failed install must bring the old app back")
     }
 
     func testShellOutlineStaysInsideAndRectilinear() {

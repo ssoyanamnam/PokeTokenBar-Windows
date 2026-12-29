@@ -195,6 +195,8 @@ final class CompanionStore {
 
     func update(todayTokens: Int, todayDate: String, monthTotal: Int,
                 burnTier: BurnTier, limitWarning: Bool, hasUsageData: Bool) {
+        if loadBlocked { load() }          // 잠금이 풀렸으면 이어서 진행
+        guard !loadBlocked else { return }
         if !state.installBaselineSet {
             // 설치 기준선 — 실제 데이터가 도착한 시점의 today 를 baseline 으로(이전 사용량 미카운트).
             // 데이터 도착 전(기동 직후 빈 새로고침)에는 잡지 않는다.
@@ -748,13 +750,46 @@ final class CompanionStore {
     }
 
     // MARK: 영속
+    private var backupURL: URL { fileURL.appendingPathExtension("bak") }
+    private var lastBackup: Date?
+    /// 파일은 있는데 열 수 없는 동안(다른 프로그램이 잠금 등) true. 이때 저장하면 멀쩡한 파일을 덮어쓴다.
+    private(set) var loadBlocked = false
+
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let s = try? JSONDecoder().decode(CompanionState.self, from: data) else { return }
-        state = s
+        loadBlocked = false
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }   // 첫 실행
+        guard let data = try? Data(contentsOf: fileURL) else {
+            loadBlocked = true
+            AppLog.write("companion state: cannot read, saving paused")
+            return
+        }
+        if let s = try? JSONDecoder().decode(CompanionState.self, from: data) {
+            state = s
+            writeBackup(data)
+            return
+        }
+        // 손상: 원본을 따로 남긴 뒤 마지막 정상본으로 복구. 원본을 남기지 못하면 덮어쓰지 않는다.
+        let kept = fileURL.appendingPathExtension("broken-\(Int(Date().timeIntervalSince1970))")
+        do { try data.write(to: kept, options: .atomic) } catch { loadBlocked = true; return }
+        if let b = try? Data(contentsOf: backupURL), let s = try? JSONDecoder().decode(CompanionState.self, from: b) {
+            state = s
+            lastBackup = Date()
+            save()
+            AppLog.write("companion state: broken, restored from backup")
+        } else {
+            AppLog.write("companion state: broken, no backup")
+        }
+    }
+    private func writeBackup(_ data: Data) {
+        if (try? data.write(to: backupURL, options: .atomic)) != nil { lastBackup = Date() }
     }
     private func save() {
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        try? data.write(to: fileURL, options: .atomic)   // 부분 쓰기 손상 방지(펫 상태)
+        guard !loadBlocked, let data = try? JSONEncoder().encode(state) else { return }
+        guard (try? data.write(to: fileURL, options: .atomic)) != nil else {   // 부분 쓰기 손상 방지(펫 상태)
+            AppLog.write("companion state: save failed")
+            return
+        }
+        // 트레이 앱은 며칠씩 켜 두므로 실행 때뿐 아니라 하루 한 번 백업을 갱신한다.
+        if lastBackup.map({ Date().timeIntervalSince($0) > 86_400 }) ?? true { writeBackup(data) }
     }
 }

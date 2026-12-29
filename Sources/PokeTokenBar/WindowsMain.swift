@@ -48,19 +48,20 @@ struct PTBWindowsCLI {
         let fmt = LocalUsageReader.localDayFormatter()
         let monthStart = LocalUsageReader.startOfMonth(now)
         let weekStart = LocalUsageReader.startOfWeek(now)
+        let scanStart = LocalUsageReader.startOfScan(now)   // a week can start in the previous month
 
         print("PokeTokenBar — Windows CLI")
         print("home: \(FileManager.default.homeDirectoryForCurrentUser.path)")
         print(String(repeating: "=", count: 52))
 
         report("Claude", dir: LocalUsageReader.claudeProjectsDir,
-               entries: LocalUsageReader.claudeEntries(modifiedSince: monthStart),
+               entries: LocalUsageReader.claudeEntries(modifiedSince: scanStart),
                now: now, fmt: fmt, weekStart: weekStart, monthStart: monthStart)
         report("Codex", dir: LocalUsageReader.codexSessionsDir,
-               entries: LocalUsageReader.codexEntries(modifiedSince: monthStart),
+               entries: LocalUsageReader.codexEntries(modifiedSince: scanStart),
                now: now, fmt: fmt, weekStart: weekStart, monthStart: monthStart)
         report("Gemini", dir: LocalUsageReader.geminiTmpDir,
-               entries: LocalUsageReader.geminiEntries(modifiedSince: monthStart),
+               entries: LocalUsageReader.geminiEntries(modifiedSince: scanStart),
                now: now, fmt: fmt, weekStart: weekStart, monthStart: monthStart)
         // OpenCode/Hermes read local SQLite DBs — only where a SQLite module is importable
         // (system SQLite3 on macOS, vendored CSQLite on Windows).
@@ -68,12 +69,12 @@ struct PTBWindowsCLI {
         let ocRoot = LocalAdditionalUsageReader.defaultOpenCodeRoots.first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/opencode")
         report("OpenCode", dir: ocRoot,
-               entries: LocalAdditionalUsageReader.openCodeEntries(modifiedSince: monthStart),
+               entries: LocalAdditionalUsageReader.openCodeEntries(modifiedSince: scanStart),
                now: now, fmt: fmt, weekStart: weekStart, monthStart: monthStart)
         let hermesRoot = ProcessInfo.processInfo.environment["HERMES_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".hermes")
         report("Hermes", dir: hermesRoot,
-               entries: LocalAdditionalUsageReader.hermesEntries(modifiedSince: monthStart),
+               entries: LocalAdditionalUsageReader.hermesEntries(modifiedSince: scanStart),
                now: now, fmt: fmt, weekStart: weekStart, monthStart: monthStart)
         #endif
 

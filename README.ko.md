@@ -169,7 +169,7 @@ Windows용 Swift 6이 필요하고, 설치 파일을 만들려면 [Inno Setup](h
 ```powershell
 swift build -c release
 swift test
-.\scripts\build-win-installer.ps1 -Version 2.0.1 -OutDir C:\ptb-out
+.\scripts\build-win-installer.ps1 -Version 2.0.2 -OutDir C:\ptb-out
 ```
 
 `-Version`은 `WindowsUpdate.swift`에 적힌 버전과 같아야 합니다.

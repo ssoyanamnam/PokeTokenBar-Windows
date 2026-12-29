@@ -69,6 +69,50 @@ final class WindowsPortTests: XCTestCase {
         XCTAssertFalse(WindowsUpdate.isNewer("2.4.4.1", than: "2.4.4.1"))
     }
 
+    /// A broken state file is kept and replaced by the last good copy, never by an empty Pokédex.
+    @CompanionActor func testBrokenStateIsRestoredFromBackup() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ptb-state-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("companion-state.json")
+        let good = #"{"installBaselineSet":true,"dex":[{"id":"e1","baseID":1,"finalID":3,"chainOrder":[1,2,3],"rarity":"common"}]}"#
+        try Data(good.utf8).write(to: url)
+        XCTAssertEqual(CompanionStore(fileURL: url).state.dex.count, 1)   // a good load makes the backup
+
+        try Data(good.utf8.prefix(60)).write(to: url)
+        XCTAssertEqual(CompanionStore(fileURL: url).state.dex.count, 1)
+        XCTAssertEqual(CompanionStore(fileURL: url).state.dex.count, 1, "the restored state must be on disk")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains("broken-") }.count, 1)
+    }
+
+    /// While the file can't be opened, nothing is written; once it can, the saved state comes back.
+    @CompanionActor func testUnreadableStateIsNotOverwritten() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ptb-state-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: url.appendingPathExtension("bak")) }
+        let good = Data(#"{"installBaselineSet":true,"dex":[{"id":"e1","baseID":1,"finalID":3,"chainOrder":[1,2,3],"rarity":"common"}]}"#.utf8)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)   // exists, but can't be read as a file
+        let s = CompanionStore(fileURL: url)
+        XCTAssertTrue(s.loadBlocked)
+        s.setLanguage(.ja)
+        try FileManager.default.removeItem(at: url)
+        try good.write(to: url)
+        s.setLanguage(.ja)
+        XCTAssertEqual(try Data(contentsOf: url), good)
+        s.update(todayTokens: 0, todayDate: "2026-12-29", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        XCTAssertFalse(s.loadBlocked)
+        XCTAssertEqual(s.state.dex.count, 1)
+    }
+
+    /// Early in a month the week began in the previous one; both must be read.
+    func testScanStartCoversTheWeekAcrossMonths() throws {
+        let cal = Calendar.current
+        let jan1 = try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 12)))
+        XCTAssertEqual(LocalUsageReader.startOfScan(jan1), LocalUsageReader.startOfWeek(jan1))
+        XCTAssertLessThan(LocalUsageReader.startOfScan(jan1), LocalUsageReader.startOfMonth(jan1))
+        let jan20 = try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 20, hour: 12)))
+        XCTAssertEqual(LocalUsageReader.startOfScan(jan20), LocalUsageReader.startOfMonth(jan20))
+    }
+
     /// Filling a Claude limit earns Rare Candy once: 1 for the 5-hour window, 5 for the week.
     @CompanionActor func testFullLimitsEarnCandyOnce() async {
         var tier: [String: Int] = [:]

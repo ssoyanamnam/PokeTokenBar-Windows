@@ -299,6 +299,9 @@ enum LocalUsageReader {
         Calendar.current.dateInterval(of: .weekOfYear, for: date)?.start ?? date
     }
 
+    /// 이번 주·이번 달을 모두 덮는 가장 이른 날. 월초에는 이번 주가 지난달에 시작하므로 월 시작보다 앞선다.
+    static func startOfScan(_ date: Date) -> Date { min(startOfMonth(date), startOfWeek(date)) }
+
     static func monthKey(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM"; f.timeZone = .current; f.locale = Locale(identifier: "en_US_POSIX")
