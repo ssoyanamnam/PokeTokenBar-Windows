@@ -18,15 +18,15 @@
 
 ## It started because I don't own a Mac
 
-When you use Claude Code all day, you keep wondering how many tokens you've burned and how much of your limit is left.
+I was learning Claude when my boss at work recommended an app called PokeTokenBar. It raises Pokémon on the tokens you spend, and it looked so fun that I downloaded it right away. Then I found out it was **Mac only**. I'm on Windows.
 
-Then I came across PokeTokenBar, where the tokens you spend hatch an egg, grow a Pokémon and fill a Pokédex. I wanted it right away. It was **Mac only**, and I'm on Windows.
+I still really wanted to use it. It turned out [WniizMaster](https://github.com/WniizMaster) had sent the original project a [pull request with a Windows port](https://github.com/chattymin/PokeTokenBar/pull/114), but it had been closed without being merged. I took that code and wrestled with it alongside Claude until it ran on my PC.
 
-It turned out [WniizMaster](https://github.com/WniizMaster) had sent the original project a [pull request with a Windows port](https://github.com/chattymin/PokeTokenBar/pull/114), but it had been closed without being merged. I took that code and kept building on it as a separate Windows version.
+I shared it with my team and they liked it. It had its share of bugs, so I kept fixing things as we used it.
 
-At first only my team at work used it. When someone said the window wouldn't open on click, I fixed it, and I kept touching up the screens that bugged me. In 2.0 I turned the whole window into a Pokédex, and people really liked it.
+About five months in, AI had gotten a lot better, and I was making a pixel art game as a side project, so I wanted to give this app a proper update too. In 2.0 I turned the whole window into a Pokédex. I put the most care into the things I check often and how the Pokémon look.
 
-Someone told me to put it on GitHub, so here it is.
+My teammates had fun browsing the Pokédex to see what was in there. Now I'm putting it up for everyone else to try.
 
 ## How it grows
 
